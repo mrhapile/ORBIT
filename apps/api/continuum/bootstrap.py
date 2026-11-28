@@ -1,17 +1,48 @@
 """Application composition root."""
 
-from fastapi import FastAPI
+import threading
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from continuum.adapters.persistence.knowledge import SQLiteKnowledgeRepository
+from continuum.adapters.persistence.resolution import SQLiteResolutionRepository
+from continuum.application.knowledge import KnowledgeService
+from continuum.application.resolution import ContextResolver
+from continuum.application.sessions import SessionService
 from continuum.config import Settings
+from continuum.http.boundary import ApiBoundaryMiddleware
 from continuum.http.health import router
+from continuum.http.knowledge import router as knowledge_router
+from continuum.http.sessions import router as sessions_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    app = FastAPI(title="Continuum", version="0.1.0")
+    hosted = settings.auth is not None and settings.auth.secure_cookie
+    app = FastAPI(
+        title="Continuum",
+        version="0.1.0",
+        docs_url=None if hosted else "/docs",
+        redoc_url=None if hosted else "/redoc",
+        openapi_url=None if hosted else "/openapi.json",
+    )
     app.state.settings = settings
+    app.state.sessions = SessionService(settings.auth) if settings.auth else None
+    app.state.resolver = ContextResolver(SQLiteResolutionRepository(settings.snapshot))
+    app.state.knowledge = KnowledgeService(SQLiteKnowledgeRepository(settings.snapshot))
+    app.state.read_slots = threading.BoundedSemaphore(8)
+    app.add_middleware(ApiBoundaryMiddleware)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse({"detail": "Invalid request."}, status_code=422)
+
     app.include_router(router, prefix="/api/v1")
+    app.include_router(sessions_router, prefix="/api/v1")
+    app.include_router(knowledge_router, prefix="/api/v1")
     if (settings.web_dist / "index.html").is_file():
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
     return app

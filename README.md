@@ -11,6 +11,7 @@ make bootstrap
 make check
 make test
 make build
+make provision-demo
 ```
 
 Run `make api` and `make web` in separate terminals, then open
@@ -20,6 +21,11 @@ http://127.0.0.1:8000.
 
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 503 when the local snapshot is missing, corrupt or incompatible.
+
+Local demo passwords are generated once into the ignored
+`data/raw/demo-credentials.json` file. `make api` starts the authenticated API
+using the ignored `.env.local` configuration. The frontend dashboard and
+sign-in workflow are implemented in G4.
 
 ## Import the participant workbook (G1)
 
@@ -42,8 +48,21 @@ valid snapshot. See [ingestion runbook](docs/runbooks/ingestion.md).
 make verify-practice WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
 ```
 
-The local harness uses the same trusted resolver planned for the authenticated
-API. See the [resolution runbook](docs/runbooks/resolution.md).
+The local harness uses the same trusted resolver as the authenticated API.
+See the [resolution runbook](docs/runbooks/resolution.md).
+
+## Authenticated API (G3)
+
+The server owns all identity and role assignment. Query, project, history,
+source and graph routes require an authenticated session. The API enforces
+workbook visibility and the requested historical cutoff.
+
+```sh
+make verify-api WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
+```
+
+See the [authentication and API runbook](docs/runbooks/authentication.md) for
+endpoint contracts, local credentials and hosted configuration.
 
 ## Repository
 

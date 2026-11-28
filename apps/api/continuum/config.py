@@ -1,18 +1,68 @@
 """Runtime configuration with explicit paths."""
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
+
+from continuum.domain.identity import AuthSettings, DemoAccount, Principal
 
 
 @dataclass(frozen=True)
 class Settings:
     snapshot: Path
     web_dist: Path
+    auth: AuthSettings | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
             snapshot=Path(os.environ.get("CONTINUUM_SNAPSHOT", "data/snapshots/continuum.sqlite")),
             web_dist=Path(os.environ.get("CONTINUUM_WEB_DIST", "apps/web/dist")),
+            auth=_auth_from_env(),
         )
+
+
+def _auth_from_env() -> AuthSettings | None:
+    secret = os.environ.get("CONTINUUM_SESSION_SECRET")
+    raw_accounts = os.environ.get("CONTINUUM_DEMO_ACCOUNTS")
+    origins = os.environ.get("CONTINUUM_ALLOWED_ORIGINS")
+    required = os.environ.get("CONTINUUM_REQUIRE_AUTH", "0")
+    if required not in {"0", "1"}:
+        raise ValueError("Invalid authentication requirement configuration")
+    if required == "0" and secret is None and raw_accounts is None and origins is None:
+        return None
+    try:
+        if not secret or not raw_accounts or not origins:
+            raise ValueError("Authentication configuration incomplete")
+        secure = os.environ.get("CONTINUUM_SECURE_COOKIE", "1")
+        if secure not in {"0", "1"}:
+            raise ValueError("Invalid cookie configuration")
+        decoded = json.loads(raw_accounts)
+        if not isinstance(decoded, dict):
+            raise ValueError("Invalid account configuration")
+        accounts = []
+        for username, account in decoded.items():
+            if not isinstance(username, str) or not isinstance(account, dict):
+                raise ValueError("Invalid account configuration")
+            if set(account) != {"role", "salt", "digest"}:
+                raise ValueError("Invalid account configuration")
+            if not all(isinstance(account[field], str) for field in account):
+                raise ValueError("Invalid account configuration")
+            accounts.append(
+                DemoAccount(
+                    Principal(username, account["role"]),
+                    bytes.fromhex(account["salt"]),
+                    bytes.fromhex(account["digest"]),
+                )
+            )
+        return AuthSettings(
+            secret=bytes.fromhex(secret),
+            accounts=tuple(accounts),
+            origins=frozenset(origin.strip() for origin in origins.split(",")),
+            secure_cookie=secure == "1",
+            ttl_seconds=int(os.environ.get("CONTINUUM_SESSION_TTL", "3600")),
+        )
+    except (ValueError, TypeError, KeyError):
+        # Configuration errors must never echo secrets or account hashes.
+        raise ValueError("Invalid or incomplete authentication configuration") from None

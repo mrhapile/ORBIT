@@ -1,8 +1,8 @@
 # G2 Context Resolution Engine
 
-The G2 resolver is a trusted local application service. HTTP query exposure
-is scheduled for G3, once the server can independently establish identity and
-viewer role. The CLI role flag is an explicit local evaluation input.
+The G2 resolver is a trusted application service. G3 exposes it through an
+authenticated API with server-owned roles. The CLI role flag remains an
+explicit local evaluation input; see [authentication](authentication.md).
 
 ## Local query
 
@@ -53,8 +53,8 @@ historical role changes and task status timestamps. Do not use future records
 or undated tasks as evidence of earlier decisions.
 
 If a visible revision has a restricted predecessor, its prior value and
-rationale are withheld. A subsequent source-preview implementation must
-also account for mixed-sensitivity text. G2 never returns raw evidence excerpts.
+rationale are withheld. The G3 source-preview implementation also accounts
+for mixed-sensitivity text. The resolver itself never returns raw excerpts.
 
 ## Verification
 

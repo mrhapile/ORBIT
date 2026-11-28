@@ -3,11 +3,13 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from continuum.adapters.persistence.snapshot import inspect_connection, readonly
 from continuum.application.resolution_ports import ApprovedEvidence, MeetingEvidence, Project
 from continuum.domain.decisions import DecisionVersion
+from continuum.domain.evidence import references_visible
 from continuum.domain.resolution import VersionPointer
 
 
@@ -37,6 +39,28 @@ class SQLiteResolutionReader:
             "SELECT visibility FROM access_policy WHERE viewer_role = ?", (role,)
         )
         return frozenset(row[0] for row in rows)
+
+    def visible_reference_ids(self, project_id: str, role: str, as_of: int) -> frozenset[str]:
+        rows = self.connection.execute(
+            """
+            WITH dated_ids AS (
+                SELECT doc_id AS id, author_id AS actor_id, visibility FROM documents
+                 WHERE project_id = ? AND timestamp_utc <= ?
+                UNION ALL
+                SELECT message_id, author_id, visibility FROM messages
+                 WHERE project_id = ? AND timestamp_utc <= ?
+                UNION ALL
+                SELECT meeting_id, chair_id, visibility FROM meetings
+                 WHERE project_id = ? AND timestamp_utc <= ?
+            ), visible AS (
+                SELECT id, actor_id FROM dated_ids d JOIN access_policy a
+                  ON a.visibility = d.visibility WHERE a.viewer_role = ?
+            )
+            SELECT id FROM visible UNION SELECT actor_id FROM visible
+            """,
+            (project_id, as_of, project_id, as_of, project_id, as_of, role),
+        )
+        return frozenset({project_id.upper(), *(row[0].upper() for row in rows)})
 
     def projects(self, role: str, as_of: int) -> tuple[Project, ...]:
         # Project metadata lack their own visibility or creation timestamps.
@@ -98,7 +122,13 @@ class SQLiteResolutionReader:
         ).fetchone()
         if row is None:
             return None
-        return ApprovedEvidence(DecisionVersion(*row[:8]), row[8], row[9])
+        version = DecisionVersion(*row[:8])
+        visible = self.visible_reference_ids(project_id, role, as_of)
+        if not references_visible(version.value, visible):
+            return None
+        if version.rationale and not references_visible(version.rationale, visible):
+            version = replace(version, rationale=None)
+        return ApprovedEvidence(version, row[8], row[9])
 
     def confirmations(
         self, doc_id: str, project_id: str, role: str, as_of: int
@@ -130,4 +160,5 @@ class SQLiteResolutionReader:
             """,
             (doc_id, project_id, role, role, as_of, as_of, as_of, role),
         )
-        return tuple(MeetingEvidence(*row) for row in rows)
+        visible = self.visible_reference_ids(project_id, role, as_of)
+        return tuple(MeetingEvidence(*row) for row in rows if references_visible(row[2], visible))

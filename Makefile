@@ -1,4 +1,4 @@
-.PHONY: bootstrap check test build api web ingest verify-practice verify-history
+.PHONY: bootstrap check test build api web ingest verify-practice verify-history provision-demo verify-api
 
 WORKBOOK ?= data/raw/PS01_Missing_Context.xlsx
 
@@ -20,7 +20,7 @@ build:
 	npm run build
 
 api:
-	.venv/bin/uvicorn continuum.bootstrap:app --host 127.0.0.1 --port 8000 --reload
+	.venv/bin/uvicorn continuum.bootstrap:app --host 127.0.0.1 --port 8000 --reload --no-access-log --log-config deploy/logging.json $(if $(wildcard .env.local),--env-file .env.local)
 
 web:
 	npm run dev
@@ -33,3 +33,9 @@ verify-practice:
 
 verify-history:
 	.venv/bin/python eval/verify_history.py "$(WORKBOOK)"
+
+provision-demo:
+	.venv/bin/python -m tools.provision_demo
+
+verify-api:
+	.venv/bin/python -m eval.verify_api "$(WORKBOOK)"

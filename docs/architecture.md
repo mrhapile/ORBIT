@@ -21,12 +21,10 @@ Dependencies flow from HTTP to application to domain. Adapters implement applica
 
 ## Current checkpoint
 
-G2 provides deterministic context resolution over the G1 snapshot. The
-application service selects the approved decision at an explicit cutoff,
-resolves project and topic, separates business rationale from authority
-selection and returns only eligible source citations. Authentication, public
-query routes, evidence endpoints and product screens are upcoming checkpoints.
-The public health routes expose only service status.
+G3 exposes the G2 resolver through authenticated, server-owned sessions and
+authorized project, history, source and graph endpoints. The G1 snapshot
+remains read-only. The public health routes expose service status only.
+Employee-facing product screens and browser integration are G4 and G5.
 
 ## Source contract
 
@@ -58,5 +56,25 @@ and time. Hidden approved heads suppress stale visible predecessors; the
 selector receives only chain metadata for these cases.
 
 The local harness `tools/resolve/main.py` provides development verification.
-No unauthenticated endpoint accepts a client-supplied viewer role. G3 will
-connect the resolver to server-side identity and authorization.
+The HTTP API derives the role from the authenticated principal before
+invoking the same resolver. No request can select its own viewer role.
+
+## Identity and authorized evidence boundary
+
+`domain.identity` defines account and principal contracts.
+`application.sessions.SessionService` manages bounded, signed, revocable
+sessions. The composition root injects it into the HTTP authentication
+dependency. The query, project, history, source and graph APIs apply this
+dependency before reading organizational records.
+
+`application.knowledge.KnowledgeService` implements the authorized view
+operations through `KnowledgeRepository`. The SQLite adapter reuses the
+resolution transaction and visibility policy. Graph nodes and edges are
+restricted to dated visible evidence and associated identities. Source
+previews redact mixed-sensitivity or unresolved references, and the resolver
+also checks explicit evidence references in derived text.
+
+The API boundary enforces request size, private/no-store responses and
+request IDs. It logs static route labels and status, never query text,
+source IDs or credentials. The demo uses a single process with memory-backed
+sessions; shared or durable session storage is a future production concern.
