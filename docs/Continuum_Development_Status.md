@@ -1,10 +1,10 @@
 # Continuum — Development progress and remaining roadmap
 
 - **Project:** INNOVEDAM 2026 · PS-01 — The Missing Context
-- **Status:** G0–G4 implemented, locally verified, committed and pushed; initial G7 container files added
+- **Status:** G0–G5 implemented and locally verified; initial G7 container files added
 - **Last updated:** 28 November 2026
-- **Current repository HEAD:** `689de1d` on `main` (last fully verified checkpoint: G4, `e0c8348`)
-- **Next checkpoint:** G5 — Organizational Time Machine, Decision Explorer and Knowledge Graph
+- **Repository baseline before G5:** `4f66f40` on `main`
+- **Next checkpoint:** G6 — Final benchmark and evaluation report
 
 This document explains the product, what we have implemented, how it works, what we have tested, and what the team still needs to build. It is a practical handoff for anyone joining the project.
 
@@ -56,13 +56,13 @@ This behavior is already implemented and tested.
 | G2 | Context Resolution Engine | Complete | `1796ace` |
 | G3 | Authentication, permissions and API | Complete | `239dca1` |
 | G4 | Employee frontend and API integration | Complete | `e0c8348` |
-| G5 | Dedicated timeline, Decision Explorer, graph interface and UX refinement | Pending | — |
+| G5 | Dedicated timeline, Decision Explorer, graph interface and UX refinement | Complete | G5 checkpoint commit |
 | G6 | Final benchmark and evaluation report | Pending | — |
 | G7 | Release packaging, performance and offline verification | Started; Dockerfile exists, gate pending | `bda5174`, `689de1d` |
 | G8 | Free-tier deployment and release smoke tests | Pending | — |
 | G9 | Final freeze, submission and jury rehearsal | Pending | — |
 
-The five completed checkpoints are committed and pushed to the repository's `main` branch. The remaining five are not implemented as complete checkpoints. Several underlying capabilities for G5 and evaluation foundations for G6 already exist. Initial Docker packaging was added separately after G4.
+G0–G5 are implemented and locally verified. G6–G9 remain; initial Docker packaging was added separately after G4.
 
 Two additional commits are present on `main`:
 
@@ -278,7 +278,7 @@ Relationships are already stored in SQLite. Examples include:
 | REFERENCES | One record points to another |
 | CONFIRMS | A meeting corroborates an approved document |
 
-Structured joins are distinguished from text-derived links and inferred confirmations. We have the graph data and a G3 graph API. The interactive graph explorer is pending G5.
+Structured joins are distinguished from text-derived links and inferred confirmations. G5 uses the graph data and G3 graph API in the interactive explorer.
 
 **G1 verification:** 27 automated tests passed; all source counts, relationship counts, visibility labels and repeat imports were checked against the actual workbook.
 
@@ -457,9 +457,10 @@ Continuum/
 │           │   ├── auth/    # Sign-in
 │           │   ├── ask/     # Employee workspace and answers
 │           │   ├── evidence/# Source preview
-│           │   ├── decisions/ # G5 placeholder
-│           │   ├── timeline/  # G5 placeholder
-│           │   └── graph/     # G5 placeholder
+│           │   ├── decisions/ # G5 decision catalog
+│           │   ├── timeline/  # G5 chronological version explorer
+│           │   ├── workspace/ # Shared context, navigation and request lifecycle
+│           │   └── graph/     # G5 relationship map
 │           └── ui/          # Branding, design tokens, feedback, time
 ├── db/migrations/           # SQLite schema
 ├── data/raw/                # Ignored source and local demo files
@@ -606,15 +607,15 @@ On a machine with Google Chrome installed, the browser harness also accepts `PLA
 
 CI is configured to install dependencies, check Python and TypeScript, run backend tests, build the frontend, check OpenAPI drift and run browser tests. The updated CI matrix includes Python 3.14.5 and 3.15.2. Its remote results and the new Docker configuration have not been independently verified in this handoff; final hosted CI and release verification remain part of the release checkpoints.
 
-## 9. What remains — G5 to G9
+## 9. G5 delivered and remaining checkpoints G6–G9
 
 ### G5 — Dedicated Decision Explorer, Time Machine and Knowledge Graph
 
 **Objective:** Make the organization’s memory easy to explore visually, in addition to asking a question.
 
-Much of the backend required for this is already working. We have a version ledger, relationship graph, authenticated history API, graph API and source preview. G5 connects those capabilities to dedicated employee-facing screens.
+G5 connects the backend ledger, graph, history and preview to dedicated employee-facing screens and adds a permission-aware decision catalog endpoint. The shared project and cutoff, history slider, graph map, evidence inspector and relationship list are implemented. Local validation passed: 80 Python tests, 14 practice cases, 144 historical/access checks, 320 authenticated API checks, 12 fixture-backed browser tests and 3 workbook-backed G5 browser tests. These suites overlap and should not be described as distinct independent cases. Full release/device coverage remains for G6–G7. See the [G5 runbook](runbooks/explorers.md).
 
-#### Features to implement
+#### Delivered features
 
 | Feature | What it should do |
 |---|---|
@@ -659,7 +660,7 @@ The current Ask answer already shows an immediate previous/current comparison. T
 - Desktop, tablet and mobile layouts work at 320–1440 px.
 - Automated frontend/backend tests and the existing benchmark suites still pass.
 
-This is our immediate next development checkpoint.
+G5 is locally verified; the next development checkpoint is G6.
 
 ### G6 — Final benchmark and evaluation
 
@@ -772,7 +773,7 @@ A proposed eight-minute demo:
 
 ## 10. Work that is intentionally beyond the current MVP
 
-These are useful for a future enterprise product, but are not prerequisites for the official G5–G9 hackathon scope.
+These are useful for a future enterprise product, but are not prerequisites for the remaining G6–G9 hackathon scope.
 
 | Capability | Current position |
 |---|---|
@@ -804,12 +805,10 @@ We should preserve the working deterministic decision resolver when extending re
 
 ### Recommended next order
 
-1. Complete G5's timeline and decision explorer using the existing APIs.
-2. Implement graph exploration and integrate navigation.
-3. Re-run and record the integrated G6 benchmark suite.
-4. Package an offline-capable version (G7).
-5. Deploy a free hosted version if permitted (G8).
-6. Freeze, rehearse and submit (G9).
+1. Re-run and record the integrated G6 benchmark suite.
+2. Package an offline-capable version (G7).
+3. Deploy a free hosted version if permitted (G8).
+4. Freeze, rehearse and submit (G9).
 
 ## 12. References and existing documentation
 
@@ -827,6 +826,6 @@ The following files are the deeper technical source for this handoff:
 
 ## Current handoff
 
-G0 through G4 are finished and pushed. The application currently runs locally, resolves actual organizational decisions, explains them with authorized evidence and handles historical questions in its Ask workspace. Initial G7 Docker configuration has also been committed, but it has not yet passed the release gate.
+G0 through G5 are finished and locally verified. The application runs locally, resolves actual organizational decisions, explains them with authorized evidence and offers dedicated decision, timeline and graph exploration. Initial G7 Docker configuration has also been committed, but it has not yet passed the release gate.
 
-The next step is G5: give employees dedicated, interactive ways to explore the decision history and organizational knowledge graph. The data model, authorization rules and API endpoints needed for that work already exist. After G5, focus on benchmark evidence, packaging, zero-cost hosting and the final jury demonstration.
+The next step is G6: produce the reproducible benchmark and evaluation report, then focus on packaging, zero-cost hosting and the final jury demonstration.

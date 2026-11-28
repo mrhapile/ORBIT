@@ -8,6 +8,20 @@ export type DecisionAnswer = Schemas["DecisionAnswer"];
 export type Citation = Schemas["Citation"];
 export type QueryRequest = Schemas["QueryRequest"];
 export type SourceView = Schemas["SourceView"];
+export type DecisionCatalog = Schemas["DecisionCatalog"];
+export type DecisionSummary = Schemas["DecisionSummary"];
+export type HistoryView = Schemas["HistoryView"];
+export type HistoryVersion = Schemas["HistoryVersion"];
+export type GraphView = Schemas["GraphView"];
+export type GraphNode = Schemas["GraphNode"];
+export type GraphRelationship = Schemas["GraphRelationship"];
+export type EvidenceReference = Pick<Citation, "source_id" | "source_type">;
+
+export type EvidenceContext = {
+  projectId: string;
+  asOf: string;
+  snapshotId: string;
+};
 
 const API = "/api/v1";
 const roles = new Set(["Staff", "Manager", "External"]);
@@ -131,6 +145,129 @@ function isSource(value: unknown): value is SourceView {
   );
 }
 
+function scopedView(value: unknown): value is Record<string, unknown> & {
+  project_id: string;
+  as_of: string;
+  snapshot_id: string;
+} {
+  return (
+    object(value) &&
+    typeof value.project_id === "string" &&
+    typeof value.as_of === "string" &&
+    typeof value.snapshot_id === "string" &&
+    Number.isFinite(Date.parse(value.as_of))
+  );
+}
+
+function isDecisionCatalog(value: unknown): value is DecisionCatalog {
+  return (
+    scopedView(value) &&
+    Array.isArray(value.decisions) &&
+    value.decisions.every((entry: unknown) => {
+      if (
+        !object(entry) ||
+        typeof entry.topic !== "string" ||
+        !["answered", "partial", "ambiguous"].includes(String(entry.status))
+      )
+        return false;
+      const fields = ["value", "source_id", "effective_at", "business_reason", "author_name"];
+      if (!fields.every((field) => entry[field] === null || typeof entry[field] === "string"))
+        return false;
+      if (entry.status === "ambiguous") return fields.every((field) => entry[field] === null);
+      return (
+        typeof entry.value === "string" &&
+        typeof entry.source_id === "string" &&
+        typeof entry.effective_at === "string" &&
+        Date.parse(entry.effective_at) <= Date.parse(value.as_of)
+      );
+    })
+  );
+}
+
+function isHistory(value: unknown): value is HistoryView {
+  if (
+    !scopedView(value) ||
+    typeof value.topic !== "string" ||
+    !["answered", "partial", "ambiguous", "insufficient_evidence"].includes(String(value.status)) ||
+    !Array.isArray(value.versions) ||
+    typeof value.total !== "number" ||
+    typeof value.offset !== "number" ||
+    typeof value.limit !== "number" ||
+    ![value.total, value.offset, value.limit].every(Number.isInteger) ||
+    value.total < 0 ||
+    value.offset < 0 ||
+    value.limit < 1 ||
+    value.limit > 50 ||
+    value.versions.length > value.limit
+  )
+    return false;
+  const ids = new Set<string>();
+  return value.versions.every((entry: unknown) => {
+    if (
+      !object(entry) ||
+      typeof entry.source_id !== "string" ||
+      ids.has(entry.source_id) ||
+      typeof entry.value !== "string" ||
+      typeof entry.effective_at !== "string" ||
+      !(Date.parse(entry.effective_at) <= Date.parse(value.as_of)) ||
+      !["active", "historical", "competing"].includes(String(entry.state)) ||
+      !(entry.business_reason === null || typeof entry.business_reason === "string") ||
+      !(entry.previous_source_id === null || typeof entry.previous_source_id === "string")
+    )
+      return false;
+    ids.add(entry.source_id);
+    return true;
+  });
+}
+
+function isGraph(value: unknown): value is GraphView {
+  if (
+    !scopedView(value) ||
+    !Array.isArray(value.nodes) ||
+    !Array.isArray(value.edges) ||
+    typeof value.truncated !== "boolean" ||
+    value.nodes.length > 200 ||
+    value.edges.length > 500
+  )
+    return false;
+  const nodes = new Map<string, string>();
+  for (const node of value.nodes) {
+    if (
+      !object(node) ||
+      typeof node.id !== "string" ||
+      nodes.has(node.id) ||
+      typeof node.label !== "string" ||
+      typeof node.kind !== "string" ||
+      !["project", "person", "document", "message", "meeting"].includes(node.kind)
+    )
+      return false;
+    nodes.set(node.id, node.kind);
+  }
+  if (nodes.get(value.project_id) !== "project") return false;
+  return value.edges.every(
+    (edge: unknown) =>
+      object(edge) &&
+      typeof edge.source_id === "string" &&
+      nodes.has(edge.source_id) &&
+      typeof edge.target_id === "string" &&
+      nodes.has(edge.target_id) &&
+      typeof edge.evidence_id === "string" &&
+      ["document", "message", "meeting"].includes(nodes.get(edge.evidence_id) ?? "") &&
+      typeof edge.relation === "string" &&
+      typeof edge.derivation === "string",
+  );
+}
+
+function checkContext(
+  result: { project_id: string; as_of: string },
+  projectId: string,
+  asOf: string,
+) {
+  if (result.project_id !== projectId || Date.parse(result.as_of) !== Date.parse(asOf)) {
+    throw new Error("Response context mismatch");
+  }
+}
+
 async function response(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
@@ -220,6 +357,52 @@ export async function getSource(
   ) {
     throw new Error("Response context mismatch");
   }
+  return result;
+}
+
+export async function getDecisions(
+  projectId: string,
+  asOf: string,
+  signal: AbortSignal,
+): Promise<DecisionCatalog> {
+  const params = new URLSearchParams({ project_id: projectId, as_of: asOf });
+  const result = await checked("/decisions?" + params, isDecisionCatalog, { signal });
+  checkContext(result, projectId, asOf);
+  return result;
+}
+
+export async function getHistory(
+  projectId: string,
+  topic: string,
+  asOf: string,
+  signal: AbortSignal,
+  offset = 0,
+): Promise<HistoryView> {
+  const params = new URLSearchParams({
+    project_id: projectId,
+    topic,
+    as_of: asOf,
+    offset: String(offset),
+    limit: "50",
+  });
+  const result = await checked("/history?" + params, isHistory, { signal });
+  checkContext(result, projectId, asOf);
+  if (result.topic !== topic || result.offset !== offset || result.limit !== 50) {
+    throw new Error("Response context mismatch");
+  }
+  return result;
+}
+
+export async function getGraph(
+  projectId: string,
+  asOf: string,
+  signal: AbortSignal,
+): Promise<GraphView> {
+  const params = new URLSearchParams({ as_of: asOf });
+  const result = await checked("/graph/" + encodeURIComponent(projectId) + "?" + params, isGraph, {
+    signal,
+  });
+  checkContext(result, projectId, asOf);
   return result;
 }
 

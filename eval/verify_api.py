@@ -104,9 +104,24 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                     },
                 )
                 graph = await client.get(ROOT + "/graph/" + project_id, params={"as_of": NOW})
+                catalog = await client.get(
+                    ROOT + "/decisions", params={"project_id": project_id, "as_of": NOW}
+                )
                 label = f"{role}/{project_id}"
                 body = result.json()
                 if allowed:
+                    decisions = catalog.json().get("decisions", [])
+                    results.check(
+                        catalog.status_code == 200
+                        and any(
+                            item["topic"] == topic
+                            and item["value"] == value
+                            and item["source_id"] == active_id
+                            and item["business_reason"] == reason
+                            for item in decisions
+                        ),
+                        label + " decision catalog",
+                    )
                     results.check(
                         result.status_code == 200
                         and body["status"] == "answered"
@@ -169,6 +184,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                         ("history", history),
                         ("source", source),
                         ("graph", graph),
+                        ("catalog", catalog),
                     ):
                         results.check(
                             response.status_code == 404 and response.json() == UNAVAILABLE,

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from continuum.application.knowledge import (
+    DecisionCatalog,
     GraphView,
     HistoryView,
     KnowledgeService,
@@ -72,6 +73,14 @@ def query(payload: QueryRequest, request: Request, viewer: Viewer) -> DecisionAn
 def projects(as_of: AsOf, request: Request, viewer: Viewer) -> ProjectView:
     with safe_read(request):
         return _knowledge(request).projects(viewer.role, as_of)
+
+
+@router.get("/decisions", response_model=DecisionCatalog)
+def decisions(
+    project_id: ProjectId, as_of: AsOf, request: Request, viewer: Viewer
+) -> DecisionCatalog:
+    with safe_read(request):
+        return _knowledge(request).decisions(project_id, viewer.role, as_of)
 
 
 @router.get("/history", response_model=HistoryView)

@@ -1,6 +1,6 @@
 const IST = "Asia/Kolkata";
 
-export function currentIstInput(): string {
+function formatIstInput(date: Date): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: IST,
     year: "numeric",
@@ -10,10 +10,19 @@ export function currentIstInput(): string {
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date());
+  }).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value;
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}`;
+}
+
+export function currentIstInput(): string {
+  return formatIstInput(new Date());
+}
+
+export function istInputFromIso(value: string): string | null {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? null : formatIstInput(date);
 }
 
 export function toApiInstant(input: string): string | null {

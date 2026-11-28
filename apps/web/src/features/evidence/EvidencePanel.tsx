@@ -1,13 +1,13 @@
 import { Clock3, FileText, MessageSquare, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Citation, SourceView } from "../../api/client";
+import type { EvidenceReference, SourceView } from "../../api/client";
 import { ErrorNotice, Loading } from "../../ui/Feedback";
 import { displayIst } from "../../ui/time";
 
 export type PreviewState =
-  | { kind: "loading"; citation: Citation }
-  | { kind: "ready"; citation: Citation; source: SourceView }
-  | { kind: "error"; citation: Citation; message: string };
+  | { kind: "loading"; citation: EvidenceReference }
+  | { kind: "ready"; citation: EvidenceReference; source: SourceView }
+  | { kind: "error"; citation: EvidenceReference; message: string };
 
 function useDesktop(): boolean {
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1200px)").matches);

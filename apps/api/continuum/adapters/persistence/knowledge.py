@@ -22,6 +22,21 @@ class SQLiteKnowledgeRepository:
 
 
 class SQLiteKnowledgeReader(SQLiteResolutionReader):
+    def visible_topics(self, project_id: str, role: str, cutoff: int) -> tuple[str, ...]:
+        rows = self.connection.execute(
+            """
+            SELECT DISTINCT v.topic
+              FROM decision_versions v JOIN documents d ON d.doc_id = v.doc_id
+              JOIN access_policy a ON a.visibility = d.visibility
+             WHERE v.project_id = ? AND a.viewer_role = ?
+               AND v.effective_at <= ? AND d.timestamp_utc <= ?
+               AND d.status = 'Approved'
+             ORDER BY v.topic
+            """,
+            (project_id, role, cutoff, cutoff),
+        )
+        return tuple(row[0] for row in rows)
+
     def dated_sources(self, project_id: str, role: str, cutoff: int) -> tuple[DatedSource, ...]:
         # Tasks have due dates, not evidence availability timestamps. They are
         # intentionally omitted from all as-of evidence surfaces.

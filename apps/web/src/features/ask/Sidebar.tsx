@@ -1,6 +1,8 @@
-import { LogOut, MessageSquare, Folder, ChevronRight, ShieldCheck } from "lucide-react";
+import { LogOut, Folder, ChevronRight, ShieldCheck } from "lucide-react";
 import type { Project, Session } from "../../api/client";
 import { Brand } from "../../ui/Brand";
+import { Navigation } from "../workspace/Navigation";
+import type { WorkspaceView } from "../workspace/views";
 
 type Props = {
   session: Session;
@@ -8,20 +10,25 @@ type Props = {
   projectId: string | null;
   onSelect: (projectId: string) => void;
   onSignOut: () => void;
+  view: WorkspaceView;
+  onNavigate: (view: WorkspaceView) => void;
 };
 
-export function Sidebar({ session, projects, projectId, onSelect, onSignOut }: Props) {
+export function Sidebar({
+  session,
+  projects,
+  projectId,
+  onSelect,
+  onSignOut,
+  view,
+  onNavigate,
+}: Props) {
   return (
     <aside className="sidebar" aria-label="Workspace navigation">
       <div className="sidebar-brand">
         <Brand />
       </div>
-      <nav className="sidebar-nav" aria-label="Main navigation">
-        <p className="nav-label">WORKSPACE</p>
-        <div className="nav-item nav-item-active" aria-current="page">
-          <MessageSquare size={19} aria-hidden="true" /> Ask Continuum
-        </div>
-      </nav>
+      <Navigation current={view} onNavigate={onNavigate} />
       <div className="sidebar-projects">
         <div className="nav-label project-label">
           <span>PROJECTS</span>

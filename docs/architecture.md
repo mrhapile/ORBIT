@@ -25,7 +25,10 @@ G4 connects the employee-facing Ask Continuum workspace to the authenticated
 G3 API and G2 resolver. The initial workflow includes sign-in, project and
 as-of selection, structured decisions and source previews. The G1 snapshot
 remains read-only. The public health routes expose service status only.
-Dedicated decision timeline and broader graph exploration are G5 work.
+G5 adds a decision catalog, multi-version Time Machine and interactive graph.
+All four views share project and as-of context; source previews are bound to
+the originating snapshot. View changes abort obsolete requests. The graph uses
+deterministic SVG edges, keyboard-selectable HTML nodes and a relationship list.
 
 ## Source contract
 
@@ -65,7 +68,7 @@ invoking the same resolver. No request can select its own viewer role.
 `domain.identity` defines account and principal contracts.
 `application.sessions.SessionService` manages bounded, signed, revocable
 sessions. The composition root injects it into the HTTP authentication
-dependency. The query, project, history, source and graph APIs apply this
+dependency. The query, project, decision catalog, history, source and graph APIs apply this
 dependency before reading organizational records.
 
 `application.knowledge.KnowledgeService` implements the authorized view

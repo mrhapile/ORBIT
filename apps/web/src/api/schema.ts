@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decisions */
+        get: operations["decisions_api_v1_decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/graph/{project_id}": {
         parameters: {
             query?: never;
@@ -193,6 +210,33 @@ export interface components {
             /** Value */
             value?: string | null;
         };
+        /** DecisionCatalog */
+        DecisionCatalog: {
+            /** As Of */
+            as_of: string;
+            /** Decisions */
+            decisions: components["schemas"]["DecisionSummary"][];
+            /** Project Id */
+            project_id: string;
+            /** Snapshot Id */
+            snapshot_id: string;
+        };
+        /** DecisionSummary */
+        DecisionSummary: {
+            /** Author Name */
+            author_name: string | null;
+            /** Business Reason */
+            business_reason: string | null;
+            /** Effective At */
+            effective_at: string | null;
+            /** Source Id */
+            source_id: string | null;
+            status: components["schemas"]["ResolutionStatus"];
+            /** Topic */
+            topic: string;
+            /** Value */
+            value: string | null;
+        };
         /** GraphNode */
         GraphNode: {
             /** Id */
@@ -375,6 +419,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    decisions_api_v1_decisions_get: {
+        parameters: {
+            query: {
+                project_id: string;
+                as_of: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     graph_api_v1_graph__project_id__get: {
         parameters: {
             query: {

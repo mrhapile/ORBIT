@@ -75,6 +75,9 @@ export function App() {
 
   useEffect(() => {
     if (state.kind !== "checking") document.body.classList.remove("session-suspended");
+    if (state.kind === "anonymous" && window.location.hash) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
   }, [state.kind]);
 
   const handleSignIn = useCallback(

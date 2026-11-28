@@ -34,6 +34,73 @@ async function ask(page: Page, question: string) {
   await page.getByRole("button", { name: "Ask Continuum", exact: true }).click();
 }
 
+test("G5 catalog and Time Machine reconstruct an earlier approved revision", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  await page.getByRole("button", { name: "Decision Explorer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tuesday 10:00", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open source D003", exact: true }).click();
+  await expect(page.locator("blockquote")).toContainText("Tuesday 10:00");
+  await page.getByRole("button", { name: "Close source preview" }).click();
+  await page.getByRole("button", { name: "Open Time Machine", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Time Machine", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open source D002" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open source D003" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("timeline.png"), fullPage: true });
+  await page.getByRole("slider", { name: "Recorded revision" }).press("Home");
+  await page.getByRole("button", { name: "View at this time", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Friday 18:00", exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open source D003" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open source D002" }).click();
+  await expect(page.locator("blockquote")).toContainText("Friday 18:00");
+});
+
+test("G5 graph filters evidence and removes future nodes on a historical jump", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  await page.getByRole("button", { name: "Knowledge Graph", exact: true }).click();
+  await page.getByRole("button", { name: /^Select D003 / }).click();
+  await expect(page.getByRole("heading", { name: "Decision record v2" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("graph.png"), fullPage: true });
+  await page.getByRole("button", { name: "Open source D003", exact: true }).click();
+  await expect(page.locator("blockquote")).toContainText("Tuesday 10:00");
+  await page.getByRole("button", { name: "Close source preview" }).click();
+  await page.getByLabel("Show", { exact: true }).selectOption("message");
+  await expect(page.getByRole("button", { name: /^Select D003 / })).toHaveCount(0);
+  await page.getByLabel("Show", { exact: true }).selectOption("all");
+  await page.getByLabel("Search graph nodes").fill("no-matching-node-zz");
+  await expect(page.getByText("No matching evidence for the current filter.")).toBeVisible();
+  await page.getByLabel("Search graph nodes").clear();
+  await setDate(page, "2026-08-06T12:00:00");
+  await expect(page.getByRole("button", { name: /^Select D002 / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Select D003 / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Select N001 / })).toHaveCount(0);
+});
+
+test("G5 mobile navigation and graph stay inside the viewport", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  await page.getByRole("button", { name: "Knowledge Graph", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Interactive knowledge graph" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.screenshot({ path: testInfo.outputPath("mobile-graph.png"), fullPage: true });
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Ask Continuum", exact: true })).toBeVisible();
+});
+
 test("Staff resolves Atlas and opens historically eligible evidence", async ({
   page,
 }, testInfo) => {

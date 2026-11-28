@@ -37,6 +37,7 @@ explicit offset, or workbook-style IST timestamps.
 | GET /projects | as_of | authorized projects |
 | POST /query | question, as_of, optional project_id and topic | structured decision answer |
 | GET /history | project_id, topic, as_of, offset, limit | visible historical versions |
+| GET /decisions | project_id, as_of | approved decision catalog, with unresolved conflicts and redacted rationale |
 | GET /sources/{source_id} | project_id, as_of | authorized source preview |
 | GET /graph/{project_id} | as_of | authorized nodes and edges |
 
@@ -125,7 +126,7 @@ make verify-api WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Contex
 ```
 
 The API matrix independently tests all three roles against all 20 projects
-using query, source, history and graph routes. It additionally checks sign-in,
+using query, source, decision catalog, history and graph routes. It additionally checks sign-in,
 project discovery and the 14 official practice inputs.
 
 Observed G3 verification: 80 automated tests and 260/260 authenticated API

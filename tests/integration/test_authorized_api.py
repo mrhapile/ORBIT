@@ -123,6 +123,7 @@ async def test_every_data_route_requires_authentication(app: FastAPI) -> None:
         responses = [
             await query(http),
             await http.get(ROOT + "/projects", params={"as_of": NOW}),
+            await http.get(ROOT + "/decisions", params=params()),
             await http.get(ROOT + "/history", params={**params(), "topic": "release window"}),
             await http.get(ROOT + "/sources/D003", params=params()),
             await http.get(ROOT + "/graph/P001", params={"as_of": NOW}),
@@ -195,11 +196,19 @@ async def test_all_roles_and_resource_surfaces(
             )
             source = await http.get(ROOT + "/sources/" + source_id, params=params(project))
             graph = await http.get(ROOT + "/graph/" + project, params={"as_of": NOW})
+            catalog = await http.get(ROOT + "/decisions", params=params(project))
             if project in project_ids:
                 assert result.json()["value"] == value
                 assert history.status_code == source.status_code == graph.status_code == 200
                 assert history.json()["versions"][-1]["state"] == "active"
                 assert source.json()["source_id"] == source_id
+                assert catalog.status_code == 200
+                decision = next(
+                    item
+                    for item in catalog.json()["decisions"]
+                    if item["topic"] == "release window"
+                )
+                assert decision["source_id"] == source_id and decision["value"] == value
                 nodes = {node["id"] for node in graph.json()["nodes"]}
                 assert source_id in nodes
                 for edge in graph.json()["edges"]:
@@ -210,7 +219,7 @@ async def test_all_roles_and_resource_surfaces(
                 assert body == (await query(http, "P999")).json()
                 assert body["status"] == "unavailable" and body["citations"] == []
                 assert body["value"] is None and body["project_id"] is None
-                for item in (history, source, graph):
+                for item in (history, source, graph, catalog):
                     assert item.status_code == 404
                     assert item.json() == {"detail": "Resource unavailable."}
                     assert source_id not in item.text and value not in item.text
@@ -310,6 +319,11 @@ async def test_mixed_visibility_and_reference_redaction(
         answer = (await query(http)).json()
         assert answer["status"] == "partial" and answer["value"] == "Tuesday 10:00"
         assert answer["previous_value"] is None and answer["business_reason"] is None
+        catalog = await http.get(ROOT + "/decisions", params=params())
+        assert catalog.status_code == 200
+        decision = catalog.json()["decisions"][0]
+        assert decision["value"] == "Tuesday 10:00" and decision["business_reason"] is None
+        assert "D002" not in catalog.text
         assert [item["source_id"] for item in answer["citations"]] == ["D003"]
         source = await http.get(ROOT + "/sources/D003", params=params())
         assert source.status_code == 200 and source.json()["excerpt"] is None
@@ -335,6 +349,14 @@ async def test_hidden_successor_cannot_make_old_value_current(
         await login(http)
         assert (await query(http, cutoff="2026-08-07 09:00:00")).json()["value"] == "Friday 18:00"
         assert (await query(http)).json()["status"] == "unavailable"
+        catalog = await http.get(ROOT + "/decisions", params=params())
+        assert catalog.status_code == 200 and catalog.json()["decisions"] == []
+        earlier = await http.get(
+            ROOT + "/decisions", params={**params(), "as_of": "2026-08-07 09:00:00"}
+        )
+        assert (
+            earlier.status_code == 200 and earlier.json()["decisions"][0]["value"] == "Friday 18:00"
+        )
         history = await http.get(ROOT + "/history", params={**params(), "topic": "release window"})
         assert history.status_code == 404 and history.json() == {"detail": "Resource unavailable."}
         graph = await http.get(ROOT + "/graph/P001", params={"as_of": NOW})

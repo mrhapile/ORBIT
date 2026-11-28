@@ -34,6 +34,25 @@ class ProjectView:
 
 
 @dataclass(frozen=True)
+class DecisionSummary:
+    topic: str
+    status: ResolutionStatus
+    value: str | None
+    source_id: str | None
+    effective_at: str | None
+    business_reason: str | None
+    author_name: str | None
+
+
+@dataclass(frozen=True)
+class DecisionCatalog:
+    project_id: str
+    as_of: str
+    decisions: tuple[DecisionSummary, ...]
+    snapshot_id: str
+
+
+@dataclass(frozen=True)
 class HistoryVersion:
     source_id: str
     value: str
@@ -123,6 +142,54 @@ class KnowledgeService:
         instant = parse_as_of(as_of)
         with self.repository.read() as reader:
             return ProjectView(instant.normalized, reader.projects(role, instant.seconds))
+
+    def decisions(self, project_id: str, role: str, as_of: str) -> DecisionCatalog:
+        instant = parse_as_of(as_of)
+        with self.repository.read() as reader:
+            _project(reader.projects(role, instant.seconds), project_id)
+            allowed = reader.allowed_visibility(role)
+            summaries = []
+            for topic in reader.visible_topics(project_id, role, instant.seconds):
+                # The current question and history contract supports the reviewed
+                # participant topics. Do not expose arbitrary unclassified text.
+                if exact_topic(topic) != topic:
+                    continue
+                pointers = reader.versions(project_id, topic, instant.seconds)
+                selection = select_version(pointers, project_id, topic, instant.seconds, allowed)
+                if selection.status == ResolutionStatus.AMBIGUOUS:
+                    summaries.append(
+                        DecisionSummary(topic, selection.status, None, None, None, None, None)
+                    )
+                    continue
+                if selection.active is None:
+                    # Never advertise an obsolete visible value when the current
+                    # approval chain cannot be safely resolved.
+                    continue
+                evidence = reader.approved_evidence(
+                    selection.active.doc_id, project_id, topic, role, instant.seconds
+                )
+                if evidence is None:
+                    continue
+                version = evidence.decision
+                predecessor_visible = version.previous_doc_id is None or any(
+                    pointer.doc_id == version.previous_doc_id and pointer.visibility in allowed
+                    for pointer in pointers
+                )
+                rationale = version.rationale if predecessor_visible else None
+                summaries.append(
+                    DecisionSummary(
+                        topic,
+                        ResolutionStatus.ANSWERED if rationale else ResolutionStatus.PARTIAL,
+                        version.value,
+                        version.doc_id,
+                        _time(version.effective_at),
+                        rationale,
+                        evidence.author_name,
+                    )
+                )
+            return DecisionCatalog(
+                project_id, instant.normalized, tuple(summaries), reader.snapshot_id
+            )
 
     def history(
         self, project_id: str, topic: str, role: str, as_of: str, offset: int, limit: int

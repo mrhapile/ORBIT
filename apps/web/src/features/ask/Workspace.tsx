@@ -8,6 +8,8 @@ import {
   isUnauthorized,
   type Citation,
   type DecisionAnswer,
+  type EvidenceContext,
+  type EvidenceReference,
   type Project,
   type Session,
 } from "../../api/client";
@@ -18,6 +20,12 @@ import { EvidencePanel, type PreviewState } from "../evidence/EvidencePanel";
 import { AnswerPanel, AskEmpty } from "./AnswerPanel";
 import { QuestionForm } from "./QuestionForm";
 import { Sidebar } from "./Sidebar";
+import { DecisionExplorer } from "../decisions/DecisionExplorer";
+import { TimeMachine } from "../timeline/TimeMachine";
+import { KnowledgeGraph } from "../graph/KnowledgeGraph";
+import { ContextControls } from "../workspace/ContextControls";
+import { Navigation } from "../workspace/Navigation";
+import { readWorkspaceView, workspaceViews, type WorkspaceView } from "../workspace/views";
 
 type ProjectsState =
   { kind: "loading" } | { kind: "ready"; projects: Project[] } | { kind: "error"; message: string };
@@ -42,20 +50,54 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
   const [answerState, setAnswerState] = useState<AnswerState>({ kind: "idle" });
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [reloadProjects, setReloadProjects] = useState(0);
+  const [view, setView] = useState(readWorkspaceView);
+  const [topic, setTopic] = useState<string | null>(null);
+  const viewRef = useRef(view);
+  const previewContext = useRef<EvidenceContext | null>(null);
   const queryRequest = useRef<AbortController | null>(null);
   const sourceRequest = useRef<AbortController | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const asOf = toApiInstant(asOfInput);
 
-  const invalidateAnswer = useCallback(() => {
-    queryRequest.current?.abort();
-    queryRequest.current = null;
+  const clearPreview = useCallback(() => {
     sourceRequest.current?.abort();
     sourceRequest.current = null;
     trigger.current = null;
+    previewContext.current = null;
     setPreview(null);
-    setAnswerState({ kind: "idle" });
   }, []);
+
+  const invalidateAnswer = useCallback(() => {
+    queryRequest.current?.abort();
+    queryRequest.current = null;
+    clearPreview();
+    setAnswerState({ kind: "idle" });
+  }, [clearPreview]);
+
+  const navigate = useCallback(
+    (next: WorkspaceView, updateHash = true) => {
+      if (viewRef.current === next) return;
+      viewRef.current = next;
+      invalidateAnswer();
+      setView(next);
+      if (updateHash) window.location.hash = next;
+    },
+    [invalidateAnswer],
+  );
+
+  useEffect(() => {
+    const onHash = () => navigate(readWorkspaceView(), false);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [navigate]);
+
+  const changeTopic = useCallback(
+    (value: string | null) => {
+      clearPreview();
+      setTopic(value);
+    },
+    [clearPreview],
+  );
 
   useEffect(() => {
     if (!asOf) return;
@@ -100,6 +142,7 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
     if (value === projectId) return;
     invalidateAnswer();
     setProjectId(value);
+    setTopic(null);
   }
 
   function changeQuestion(value: string) {
@@ -140,13 +183,12 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
     }
   }
 
-  async function openSource(citation: Citation, button?: HTMLButtonElement) {
-    if (answerState.kind !== "ready" || !answerState.answer.project_id) return;
-    const {
-      project_id: answerProject,
-      as_of: answerTime,
-      snapshot_id: answerSnapshot,
-    } = answerState.answer;
+  async function openEvidence(
+    citation: EvidenceReference,
+    context: EvidenceContext,
+    button?: HTMLButtonElement,
+  ) {
+    previewContext.current = context;
     sourceRequest.current?.abort();
     const controller = new AbortController();
     sourceRequest.current = controller;
@@ -155,16 +197,16 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
     try {
       const source = await getSource(
         citation.source_id,
-        answerProject,
-        answerTime,
+        context.projectId,
+        context.asOf,
         controller.signal,
       );
       if (sourceRequest.current === controller && !controller.signal.aborted) {
-        if (answerSnapshot && source.snapshot_id !== answerSnapshot) {
+        if (source.snapshot_id !== context.snapshotId) {
           setPreview({
             kind: "error",
             citation,
-            message: "The recorded snapshot changed. Ask again to refresh the evidence.",
+            message: "The recorded snapshot changed. Refresh the view to reload the evidence.",
           });
         } else {
           setPreview({ kind: "ready", citation, source });
@@ -179,9 +221,21 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
     }
   }
 
+  function openSource(citation: Citation, button: HTMLButtonElement) {
+    if (answerState.kind !== "ready") return;
+    const answer = answerState.answer;
+    if (!answer.project_id || !answer.snapshot_id) return;
+    void openEvidence(
+      citation,
+      { projectId: answer.project_id, asOf: answer.as_of, snapshotId: answer.snapshot_id },
+      button,
+    );
+  }
+
   function closeSource() {
     sourceRequest.current?.abort();
     sourceRequest.current = null;
+    previewContext.current = null;
     setPreview(null);
     const previous = trigger.current;
     trigger.current = null;
@@ -192,6 +246,19 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
 
   const projects = projectState.kind === "ready" ? projectState.projects : [];
   const selectedProject = projects.find((project) => project.project_id === projectId);
+  const metadata = workspaceViews.find((entry) => entry.id === view)!;
+  const contextProps = {
+    projects,
+    projectsLoading: !!asOf && projectState.kind === "loading",
+    projectsError: projectState.kind === "error" ? projectState.message : null,
+    retryProjects: () => setReloadProjects((value) => value + 1),
+    projectId,
+    asOf: asOfInput,
+    dateValid: !!asOf,
+    onProject: changeProject,
+    onDate: changeDate,
+    onNow: () => changeDate(currentIstInput()),
+  };
 
   return (
     <div className="app-shell">
@@ -201,6 +268,8 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
         projectId={projectId}
         onSelect={changeProject}
         onSignOut={onSignOut}
+        view={view}
+        onNavigate={navigate}
       />
       <div className="workspace-shell">
         <header className="workspace-topbar">
@@ -210,7 +279,7 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
           <div className="breadcrumbs">
             <span>Workspace</span>
             <ArrowRight size={13} aria-hidden="true" />
-            <strong>Ask Continuum</strong>
+            <strong>{metadata.label}</strong>
           </div>
           <div className="workspace-role">
             <ShieldCheck size={16} aria-hidden="true" /> {session.role} access
@@ -219,52 +288,115 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
             Sign out
           </button>
         </header>
+        <Navigation current={view} onNavigate={navigate} mobile />
         <main className="workspace-main">
-          <div className="workspace-content">
+          <div
+            className={"workspace-content" + (view === "graph" ? " workspace-content-wide" : "")}
+          >
             <div className="page-heading">
               <div>
                 <p className="page-context">
                   {selectedProject ? selectedProject.name : "Organizational memory"}
                 </p>
-                <h1>Ask Continuum</h1>
-                <p>Find the approved decision, why it changed, and the evidence behind it.</p>
+                <h1>{metadata.label}</h1>
+                <p>{metadata.description}</p>
               </div>
             </div>
-            <QuestionForm
-              projects={projects}
-              projectsLoading={!!asOf && projectState.kind === "loading"}
-              projectsError={projectState.kind === "error" ? projectState.message : null}
-              retryProjects={() => setReloadProjects((value) => value + 1)}
-              projectId={projectId}
-              asOf={asOfInput}
-              dateValid={!!asOf}
-              question={question}
-              busy={answerState.kind === "loading"}
-              onProject={changeProject}
-              onDate={changeDate}
-              onNow={() => changeDate(currentIstInput())}
-              onQuestion={changeQuestion}
-              onAsk={submit}
-            />
-            <div className="results-area" aria-label="Question result">
-              {answerState.kind === "idle" && <AskEmpty onSuggestion={changeQuestion} />}
-              {answerState.kind === "loading" && (
-                <div className="answer-loading">
-                  <Loading label="Resolving the approved decision…" />
-                </div>
-              )}
-              {answerState.kind === "error" && (
-                <ErrorNotice message={answerState.message} retry={() => void submit()} />
-              )}
-              {answerState.kind === "ready" && (
-                <AnswerPanel
-                  answer={answerState.answer}
-                  question={answerState.question}
-                  openCitation={openSource}
-                  activeSource={preview?.citation.source_id}
+            {view === "ask" ? (
+              <>
+                <QuestionForm
+                  projects={projects}
+                  projectsLoading={!!asOf && projectState.kind === "loading"}
+                  projectsError={projectState.kind === "error" ? projectState.message : null}
+                  retryProjects={() => setReloadProjects((value) => value + 1)}
+                  projectId={projectId}
+                  asOf={asOfInput}
+                  dateValid={!!asOf}
+                  question={question}
+                  busy={answerState.kind === "loading"}
+                  onProject={changeProject}
+                  onDate={changeDate}
+                  onNow={() => changeDate(currentIstInput())}
+                  onQuestion={changeQuestion}
+                  onAsk={submit}
                 />
-              )}
-            </div>
+                <div className="results-area" aria-label="Question result">
+                  {answerState.kind === "idle" && <AskEmpty onSuggestion={changeQuestion} />}
+                  {answerState.kind === "loading" && (
+                    <div className="answer-loading">
+                      <Loading label="Resolving the approved decision…" />
+                    </div>
+                  )}
+                  {answerState.kind === "error" && (
+                    <ErrorNotice message={answerState.message} retry={() => void submit()} />
+                  )}
+                  {answerState.kind === "ready" && (
+                    <AnswerPanel
+                      answer={answerState.answer}
+                      question={answerState.question}
+                      openCitation={openSource}
+                      activeSource={preview?.citation.source_id}
+                    />
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <section className="question-card explorer-context" aria-label="Workspace context">
+                  <ContextControls {...contextProps} />
+                </section>
+                {selectedProject && asOf && projectState.kind === "ready" ? (
+                  <div
+                    key={`${view}:${selectedProject.project_id}:${asOf}`}
+                    className="explorer-content"
+                  >
+                    {view === "decisions" && (
+                      <DecisionExplorer
+                        project={selectedProject}
+                        asOf={asOf}
+                        onSessionExpired={onSessionExpired}
+                        openEvidence={openEvidence}
+                        clearPreview={clearPreview}
+                        onTimeline={(selected) => {
+                          changeTopic(selected);
+                          navigate("timeline");
+                        }}
+                      />
+                    )}
+                    {view === "timeline" && (
+                      <TimeMachine
+                        project={selectedProject}
+                        asOf={asOf}
+                        onSessionExpired={onSessionExpired}
+                        openEvidence={openEvidence}
+                        clearPreview={clearPreview}
+                        topic={topic}
+                        onTopic={changeTopic}
+                        onDate={changeDate}
+                      />
+                    )}
+                    {view === "graph" && (
+                      <KnowledgeGraph
+                        project={selectedProject}
+                        asOf={asOf}
+                        onSessionExpired={onSessionExpired}
+                        openEvidence={openEvidence}
+                        clearPreview={clearPreview}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  !contextProps.projectsLoading &&
+                  !contextProps.projectsError &&
+                  asOf && (
+                    <div className="explorer-empty">
+                      <h2>Select a project</h2>
+                      <p>Explore the projects available to your account at this time.</p>
+                    </div>
+                  )
+                )}
+              </>
+            )}
           </div>
         </main>
       </div>
@@ -272,7 +404,9 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
         <EvidencePanel
           preview={preview}
           onClose={closeSource}
-          onRetry={() => void openSource(preview.citation)}
+          onRetry={() => {
+            if (previewContext.current) void openEvidence(preview.citation, previewContext.current);
+          }}
         />
       )}
     </div>

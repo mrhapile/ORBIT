@@ -33,8 +33,8 @@ from the session. The browser has no role selector or credential storage.
    them. External may ask but receives the generic unavailable result.
 
 The initial workflow shows the previous and active decision values inside
-the answer. Dedicated decision exploration, multi-version timeline and
-graph screens are the next checkpoint.
+the answer. G5 adds dedicated decision exploration, a multi-version timeline and
+graph screens, documented in the [explorer runbook](explorers.md).
 
 ## Design system
 
