@@ -141,8 +141,9 @@ tool intentionally refuses to overwrite it.
 After a successful Docker verification, optionally save the locally built
 image to a private archive with `docker save -o continuum-release.tar continuum:release`
 and restore on a compatible engine with `docker load -i continuum-release.tar`.
-Do not publish the participant snapshot/image to a public registry. G8 will
-choose the authorized hosting/distribution route and validate the live service.
+Do not publish the participant snapshot/image to a public registry. G8 hosting
+preparation is documented in the [hosting runbook](hosting.md). The provider
+service and live verification remain pending.
 
 ## Recovery and gate
 
@@ -154,4 +155,5 @@ choose the authorized hosting/distribution route and validate the live service.
   before the event. Do not attempt dependency downloads during the demo.
 - If the hosted demo is unavailable, start the verified offline archive.
 - The local offline path has passed. Docker image build/smoke and manual
-  Wi-Fi-disconnected rehearsal are the remaining G7 gate items.
+  Wi-Fi-disconnected rehearsal remain unverified G7 gate items. G8 hosting
+  configuration is prepared, but no live provider deployment is verified.

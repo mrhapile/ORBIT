@@ -24,7 +24,9 @@ http://127.0.0.1:5173. The development frontend proxies API requests to port
 http://127.0.0.1:8000.
 
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
-503 when the local snapshot is missing, corrupt or incompatible.
+503 when the local snapshot is missing, corrupt or incompatible. The local
+offline archive is verified; Docker execution and hosted deployment remain
+unverified as of the latest repository update.
 
 ## Offline release (G7)
 
@@ -79,7 +81,8 @@ environment variables described in the
 deployment platform; do not use the local demo credentials.
 Do not enable `CONTINUUM_LOCAL_CONTAINER` on a hosted deployment. The image
 uses the configured `PORT` and a readiness health check. Docker execution
-is pending on a Docker-capable machine; the portable release has been tested.
+has not yet been verified on a Docker-capable machine; the portable release
+has been tested.
 
 ## Hosted prototype (G8)
 
@@ -88,7 +91,9 @@ service using `render.yaml`. Unlike the local target, it does not require the
 snapshot in Git or in the image. A protected runtime secret file restores the
 read-only snapshot after every startup, with both file and workbook hashes
 verified. See the [hosting runbook](docs/runbooks/hosting.md) before uploading
-any data or creating a service. The live deployment is not yet verified.
+any data or creating a service. No Render service has been created, and the
+live deployment is not yet verified. See the hosting runbook for prerequisites
+and remaining verification steps.
 
 Local demo passwords are generated once into the ignored
 `data/raw/demo-credentials.json` file. `make api` starts the authenticated API

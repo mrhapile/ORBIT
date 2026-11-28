@@ -1,10 +1,10 @@
 # Continuum — Development progress and remaining roadmap
 
 - **Project:** INNOVEDAM 2026 · PS-01 — The Missing Context
-- **Status:** G0–G6 complete; G7 offline release verified, Docker execution pending
+- **Status:** G0–G6 complete; G7 offline release verified; G8 hosting prepared but not deployed
 - **Last updated:** 28 November 2026
-- **Repository baseline before G7:** `4c4e7f9` on `main`
-- **Next checkpoint:** G7 — Release packaging, performance and offline verification
+- **Repository revision reviewed:** `f98888f` — G8: Prepare secure free-tier Render deployment
+- **Current checkpoint:** G8 preparation complete; hosted service and smoke verification pending
 
 This document explains the product, what we have implemented, how it works, what we have tested, and what the team still needs to build. It is a practical handoff for anyone joining the project.
 
@@ -62,7 +62,7 @@ This behavior is already implemented and tested.
 | G8 | Free-tier deployment and release smoke tests | Configuration and local hosted restore verified; live service pending | G8 preparation commit |
 | G9 | Final freeze, submission and jury rehearsal | Pending | — |
 
-G0–G6 are implemented and locally verified. G7's portable offline release is verified; Docker execution and manual rehearsal remain. G8–G9 follow.
+G0–G6 are implemented and locally verified. G7's portable offline release is verified; Docker execution and manual offline rehearsal remain unverified. G8 configuration and local hosted-snapshot restoration are prepared, but no provider service has been created, no participant snapshot or credentials have been uploaded, and no live hosted smoke test has run. G9 final freeze and jury rehearsal remain future work.
 
 Two additional commits are present on `main`:
 
@@ -206,7 +206,7 @@ The direction of dependencies is deliberate: the decision-selection logic does n
 | Code quality | Ruff, Mypy, TypeScript strict mode, Prettier | Consistent code and static checks |
 | CI | GitHub Actions | Automated checks on repository changes |
 
-The local development default is Python 3.14.5, and Node.js is pinned to 24.11.0. The project declares Python compatibility from 3.12 up to (but excluding) 3.16, and the CI configuration includes Python 3.14.5 and 3.15.2. The current Docker runtime tag is Python 3.15.2-slim. These newer configuration choices still need successful build and CI verification. Python and npm dependencies have lockfiles for local setup.
+The local development default is Python 3.14.5, and Node.js is pinned to 24.11.0. The project declares Python compatibility from 3.12 up to (but excluding) 3.16. CI is configured for Python 3.14.5 and 3.15.2. The Dockerfile pins Python 3.14.5-slim. Docker execution and the latest remote CI result are not claimed as verified here. Python and npm dependencies have lockfiles for local setup.
 
 No paid inference service, external vector database or separate graph database is required for the current system. The current resolver is deterministic; it does not use an LLM, embeddings or full Hybrid GraphRAG yet.
 
@@ -607,7 +607,7 @@ On a machine with Google Chrome installed, the browser harness also accepts `PLA
 
 CI is configured to install dependencies, check Python and TypeScript, run backend tests, build the frontend, check OpenAPI drift and run browser tests. The updated CI matrix includes Python 3.14.5 and 3.15.2. Its remote results and the new Docker configuration have not been independently verified in this handoff; final hosted CI and release verification remain part of the release checkpoints.
 
-## 9. G5–G6 delivered and remaining checkpoints G7–G9
+## 9. Delivered checkpoints and remaining G7–G9 gates
 
 ### G5 — Dedicated Decision Explorer, Time Machine and Knowledge Graph
 
@@ -791,18 +791,18 @@ We should preserve the working deterministic decision resolver when extending re
 | Restricted or future evidence leaks through a new UI | Reuse authorized endpoints, test role changes, test direct source reads |
 | A new graph or history screen causes stale answer state | Cancel pending requests and clear state when context changes |
 | Query wording outside known topic aliases | Return clarification or insufficient evidence; expand reviewed aliases only with tests |
-| Hosted free service sleeps or restarts | Bake the snapshot into the release, warm before demo, maintain offline image |
+| Hosted free service sleeps or restarts | Follow the G8 hosting runbook, check cold-start and restart behavior, and keep the verified offline archive available |
 | Demo credentials are accidentally shared | Keep private files ignored and use separate hosted accounts |
 | Unseen jury input differs from practice questions | Exercise independent temporal, conflict and access cases rather than hardcoding query IDs |
 | Packaging changes behavior | Test the final image, not only the development server |
 | Time pressure | Prioritize correctness, evidence, access and an executable demo over optional infrastructure |
 
-### Recommended next order
+### Remaining work, in order
 
-1. Reproduce the benchmark from the clean G6 checkpoint commit.
-2. Run the remaining G7 Docker and manual offline rehearsal gates.
-3. Deploy a free hosted version if permitted (G8).
-4. Freeze, rehearse and submit (G9).
+1. Run the G7 Docker build/smoke and manual offline rehearsal on a capable machine; record results without implying they have passed.
+2. Before any G8 upload, confirm the dataset may be hosted and verify that the selected provider configuration stays within the intended free allowance.
+3. If authorized, deploy manually and run the G8 hosted checks in the [hosting runbook](runbooks/hosting.md), including restart, cold-start and rollback coverage.
+4. Freeze the reviewed revision, run the documented final checks and rehearse the jury demo (G9).
 
 ## 12. References and existing documentation
 
@@ -822,4 +822,4 @@ The following files are the deeper technical source for this handoff:
 
 G0 through G6 are finished and locally verified. The application runs locally, resolves actual organizational decisions, explains them with authorized evidence and offers dedicated decision, timeline and graph exploration. A reproducible benchmark documents the exercised behavior. G7's offline archive is verified and measured; its Docker runtime gate and manual rehearsal remain.
 
-The next step is G7: package and verify the offline-ready release, then focus on zero-cost hosting and the final jury demonstration.
+The current handoff is G8 preparation. The next operational steps are to complete the G7 Docker and manual offline rehearsal gates if a suitable runner is available; confirm dataset hosting permission and the provider's free allowance; then, if authorized, deploy and run the G8 hosted smoke, restart, cold-start and rollback checks. After those gates, freeze the reviewed revision and rehearse the jury demonstration (G9). No hosted deployment or transfer is implied by this plan.
