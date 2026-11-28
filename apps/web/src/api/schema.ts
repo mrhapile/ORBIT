@@ -280,7 +280,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "gmail" | "slack";
+            provider: "gmail" | "slack" | "jira";
         };
         /** ConversationAnswer */
         ConversationAnswer: {
@@ -619,7 +619,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "gmail" | "slack";
+                provider: "gmail" | "slack" | "jira";
             };
             cookie?: never;
         };
@@ -650,7 +650,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "gmail" | "slack";
+                provider: "gmail" | "slack" | "jira";
             };
             cookie?: never;
         };
@@ -679,7 +679,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "gmail" | "slack";
+                provider: "gmail" | "slack" | "jira";
             };
             cookie?: never;
         };

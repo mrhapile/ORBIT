@@ -27,6 +27,9 @@ STATIC_ROUTES = frozenset(
         "/api/v1/connectors/slack",
         "/api/v1/connectors/slack/start",
         "/api/v1/connectors/slack/callback",
+        "/api/v1/connectors/jira",
+        "/api/v1/connectors/jira/start",
+        "/api/v1/connectors/jira/callback",
     }
 )
 

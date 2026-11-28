@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mail, MessagesSquare, ShieldCheck } from "lucide-react";
+import { ListChecks, Mail, MessagesSquare, ShieldCheck } from "lucide-react";
 import {
   disconnectConnector,
   connectorStatus,
@@ -33,7 +33,7 @@ export function Connectors({
     );
   return (
     <div className="connector-list">
-      {(["gmail", "slack"] as const).map((provider) => (
+      {(["gmail", "slack", "jira"] as const).map((provider) => (
         <ConnectorPanel
           key={provider}
           provider={provider}
@@ -54,8 +54,30 @@ function ConnectorPanel({
   callbackResult: string | null;
   onSessionExpired: () => void;
 }) {
-  const name = provider === "gmail" ? "Gmail" : "Slack";
-  const Icon = provider === "gmail" ? Mail : MessagesSquare;
+  const {
+    name,
+    icon: Icon,
+    description,
+  } = {
+    gmail: {
+      name: "Gmail",
+      icon: Mail,
+      description:
+        "Connect a test Gmail account through Google consent. This phase verifies the mailbox identity only; no messages are imported or used in answers yet.",
+    },
+    slack: {
+      name: "Slack",
+      icon: MessagesSquare,
+      description:
+        "Authorize read-only access to public channels in your test Slack workspace. This phase verifies your workspace identity only; no messages are imported or used in answers yet.",
+    },
+    jira: {
+      name: "Jira",
+      icon: ListChecks,
+      description:
+        "Authorize read-only access to your configured Jira Cloud test site. This phase verifies your account and site only; no issues or comments are imported or used in answers yet.",
+    },
+  }[provider];
   const [status, setStatus] = useState<ConnectorStatus | null>(null);
   const [message, setMessage] = useState(
     callbackResult === "connected"
@@ -124,11 +146,7 @@ function ConnectorPanel({
           <p>Read-only authorization</p>
         </div>
       </div>
-      <p>
-        {provider === "gmail"
-          ? "Connect a test Gmail account through Google consent. This phase verifies the mailbox identity only; no messages are imported or used in answers yet."
-          : "Authorize read-only access to public channels in your test Slack workspace. This phase verifies your workspace identity only; no messages are imported or used in answers yet."}
-      </p>
+      <p>{description}</p>
       {status?.account ? (
         <p className="connector-account">
           <strong>Connected:</strong> {status.account}

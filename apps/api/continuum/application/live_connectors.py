@@ -24,6 +24,7 @@ class Grant:
     access_token: str = field(repr=False)
     expires_in: int
     account: str
+    resource_id: str | None = field(default=None, repr=False)
 
 
 class LiveConnector(Protocol):

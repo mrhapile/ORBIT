@@ -2,7 +2,7 @@
 
 Continuum's existing Excel ingestion continues to publish its validated read-only
 snapshot. The new live connector boundary (`application/live_connectors.py`)
-supports provider authorization separately from the workbook. Gmail and Slack
+supports provider authorization separately from the workbook. Gmail, Slack and Jira
 are supported authorization pilots. No live records have been imported into
 decision resolution yet.
 
@@ -102,11 +102,56 @@ See [Slack PKCE](https://docs.slack.dev/authentication/using-pkce/),
 [installation OAuth](https://docs.slack.dev/authentication/installing-with-oauth/),
 and [auth.test](https://docs.slack.dev/reference/methods/auth.test/).
 
+## Configure Jira Cloud for local testing
+
+Use a dedicated Jira Cloud test site with fictional projects and issues. This
+adapter deliberately pins one configured `https://<site>.atlassian.net` origin;
+it never selects a different site automatically, even if a token grants access
+to multiple Atlassian sites. Jira Data Center is not supported in this pilot.
+
+1. Create or select a Jira Cloud test site in your Atlassian account. Note its
+   origin, e.g. `https://continuum-demo.atlassian.net` (without a Jira path).
+2. Open the [Atlassian developer console](https://developer.atlassian.com/console/myapps/),
+   choose Create → OAuth 2.0 integration, and name it `Continuum Local`.
+3. In **Permissions**, add the Jira API and configure the classic scopes
+   `read:jira-user` and `read:jira-work` only. Do not add write, manage or offline scopes.
+4. In **Authorization**, configure OAuth 2.0 (3LO) with callback
+   `http://localhost:8000/api/v1/connectors/jira/callback`. If your console requires
+   HTTPS, use a dedicated HTTPS test deployment and configure its exact callback
+   and allowed origin instead. Do not expose your development server publicly.
+5. In **Settings**, copy the Client ID and Secret. Append these to your ignored
+   `.env.local` (replace placeholders):
+
+   ```dotenv
+   CONTINUUM_JIRA_CLIENT_ID=<atlassian-oauth-client-id>
+   CONTINUUM_JIRA_CLIENT_SECRET=<private-client-secret>
+   CONTINUUM_JIRA_REDIRECT_URI=http://localhost:8000/api/v1/connectors/jira/callback
+   CONTINUUM_JIRA_SITE_URL=https://your-test-site.atlassian.net
+   ```
+
+6. Confirm the callback origin is in `CONTINUUM_ALLOWED_ORIGINS`. Run `make build`,
+   restart `make api`, and use that exact browser origin. Sign in as Staff or Manager,
+   open Connectors and click Connect Jira. Grant access to the configured test site.
+   If the app is not shared, use its owner account for this test; do not bypass
+   Atlassian administrator or consent restrictions.
+7. Confirm the connected display name and site name. Disconnect Jira, verify the
+   Gmail and Slack connection states remain unchanged, then sign out to clear all grants.
+
+Jira uses Atlassian's documented confidential server-side 3LO code exchange with
+the client secret, plus our shared random state and transaction cookie. The adapter
+discovers authorized resources, requires the configured site to be uniquely
+authorized with exactly the read-only scopes, and calls `/rest/api/3/myself` using
+its validated cloud ID at `api.atlassian.com`. The site URL returned by Atlassian is
+never used as a request destination. No issues or comments are read, no extra scopes
+are accepted, and no tokens are sent to the browser.
+[Atlassian 3LO guide](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/),
+[Jira scopes](https://developer.atlassian.com/cloud/jira/platform/scopes-for-oauth-2-3LO-and-forge-apps/).
+
 ## Verification and next steps
 
 `make check`, `make test`, `make check-contracts`, `make build`, `make test-e2e`.
-The tests substitute a fake provider, not real Gmail credentials. Manual consent
-requires the user's Google OAuth configuration above. G10 must design durable
+The tests substitute fake providers, not real account credentials. Manual consent
+requires each provider's configuration above. G10 must design durable
 encrypted storage, authorized synchronization, source ownership, revocation and
 deletion, eligibility/provenance, deduplication, and evidence indexing. Emails must
 never automatically become approved decisions or be visible to other local users.

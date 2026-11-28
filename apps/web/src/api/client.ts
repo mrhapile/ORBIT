@@ -348,10 +348,13 @@ export async function startConnector(
     { method: "POST", signal },
   );
   const url = new URL(result.authorization_url);
-  const expected =
-    provider === "gmail"
-      ? new URL("https://accounts.google.com/o/oauth2/v2/auth")
-      : new URL("https://slack.com/oauth/v2/authorize");
+  const expected = new URL(
+    {
+      gmail: "https://accounts.google.com/o/oauth2/v2/auth",
+      slack: "https://slack.com/oauth/v2/authorize",
+      jira: "https://auth.atlassian.com/authorize",
+    }[provider],
+  );
   if (
     url.origin !== expected.origin ||
     url.pathname !== expected.pathname ||

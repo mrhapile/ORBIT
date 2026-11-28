@@ -45,8 +45,8 @@ full accessible labels and supports narrow layouts.
 The public landing page uses the same editorial identity, with responsive
 navigation, a timeline-controlled archive illustration and three interactive
 product previews. These examples use fictional records embedded in the frontend,
-never authenticated workspace data. Live integrations that are not implemented
-are explicitly marked planned. The production server serves `/`, `/login` and
+never authenticated workspace data. The live connector authorization pilots are
+explicitly distinguished from future record synchronization. The production server serves `/`, `/login` and
 `/app` while retaining real API and asset 404 responses.
 
 The browser regression includes desktop and 320px mobile screenshot capture,

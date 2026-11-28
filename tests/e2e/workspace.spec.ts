@@ -86,7 +86,7 @@ test("Public landing demos, mobile navigation and authenticated handoff", async 
   await page.getByRole("button", { name: /Conversation/ }).click();
   await page.getByRole("button", { name: "Review note", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Illustrative review note");
-  await expect(page.getByText("Planned", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("OAuth pilot", { exact: true })).toHaveCount(3);
   expect(apiRequests).toEqual([]);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -162,7 +162,7 @@ test("Editorial workspace supports quick switch, graph zoom and narrow mobile la
   await page.screenshot({ path: testInfo.outputPath("editorial-mobile.png"), fullPage: true });
 });
 
-test("Gmail and Slack entries handle disabled configuration, independent disconnect and external users", async ({
+test("All three connector entries handle disabled configuration, independent disconnect and external users", async ({
   page,
 }) => {
   await page.goto("/login");
@@ -171,6 +171,7 @@ test("Gmail and Slack entries handle disabled configuration, independent disconn
   await expect(page.getByRole("heading", { name: "Connectors", exact: true })).toBeVisible();
   await expect(page.getByText("Gmail OAuth is not configured on this server.")).toBeVisible();
   await expect(page.getByText("Slack OAuth is not configured on this server.")).toBeVisible();
+  await expect(page.getByText("Jira OAuth is not configured on this server.")).toBeVisible();
   await page.route("**/api/v1/connectors/gmail", async (route) => {
     if (route.request().method() === "DELETE") await route.fulfill({ status: 204 });
     else
@@ -185,8 +186,19 @@ test("Gmail and Slack entries handle disabled configuration, independent disconn
         json: { provider: "slack", configured: true, account: "demo · Test workspace" },
       });
   });
-  await page.goto("/app?connector=connected&provider=slack#connectors");
+  await page.route("**/api/v1/connectors/jira", async (route) => {
+    if (route.request().method() === "DELETE") await route.fulfill({ status: 204 });
+    else
+      await route.fulfill({
+        json: { provider: "jira", configured: true, account: "demo · Test Jira" },
+      });
+  });
+  await page.goto("/app?connector=connected&provider=jira#connectors");
   await expect(page.getByText("fixture@example.test")).toBeVisible();
+  await expect(page.getByText("demo · Test workspace")).toBeVisible();
+  await expect(page.getByText("demo · Test Jira")).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect Jira" }).click();
+  await expect(page.getByRole("button", { name: "Connect Jira" })).toBeVisible();
   await expect(page.getByText("demo · Test workspace")).toBeVisible();
   await page.getByRole("button", { name: "Disconnect Slack" }).click();
   await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
@@ -195,6 +207,7 @@ test("Gmail and Slack entries handle disabled configuration, independent disconn
   await expect(page.getByRole("button", { name: "Connect Gmail" })).toBeVisible();
   await page.unroute("**/api/v1/connectors/gmail");
   await page.unroute("**/api/v1/connectors/slack");
+  await page.unroute("**/api/v1/connectors/jira");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await login(page, "external");
   await page.getByRole("button", { name: "Connectors", exact: true }).click();

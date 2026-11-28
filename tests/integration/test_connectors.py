@@ -6,6 +6,8 @@ import httpx
 import pytest
 
 from continuum.adapters.connectors.gmail import CALLBACK, GmailConnector, GmailSettings
+from continuum.adapters.connectors.jira import CALLBACK as JIRA_CALLBACK
+from continuum.adapters.connectors.jira import JiraConnector, JiraSettings
 from continuum.adapters.connectors.slack import CALLBACK as SLACK_CALLBACK
 from continuum.adapters.connectors.slack import SlackConnector, SlackSettings
 from continuum.application.live_connectors import Grant
@@ -142,7 +144,7 @@ async def test_disabled_and_external(tmp_path: Path, auth_settings: AuthSettings
 
 
 @pytest.mark.anyio
-async def test_slack_parallel_provider_isolation(
+async def test_parallel_provider_isolation(
     tmp_path: Path, auth_settings: AuthSettings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     origin = "http://localhost:8000"
@@ -154,6 +156,9 @@ async def test_slack_parallel_provider_isolation(
             both,
             GmailSettings("google-client", "secret", origin + CALLBACK),
             SlackSettings("slack-client", origin + SLACK_CALLBACK),
+            JiraSettings(
+                "jira-client", "secret", origin + JIRA_CALLBACK, "https://test.atlassian.net"
+            ),
         )
     )
 
@@ -163,8 +168,12 @@ async def test_slack_parallel_provider_isolation(
     def slack_exchange(_adapter: SlackConnector, code: str, verifier: str) -> Grant:
         return Grant("slack-token", 3600, "fixture · Test workspace")
 
+    def jira_exchange(_adapter: JiraConnector, code: str, verifier: str) -> Grant:
+        return Grant("jira-token", 3600, "fixture · Test Jira")
+
     monkeypatch.setattr(GmailConnector, "exchange", gmail_exchange)
     monkeypatch.setattr(SlackConnector, "exchange", slack_exchange)
+    monkeypatch.setattr(JiraConnector, "exchange", jira_exchange)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url=origin, headers={"Origin": origin}
     ) as client:
@@ -174,14 +183,18 @@ async def test_slack_parallel_provider_isolation(
             )
         ).status_code == 200
         root = "/api/v1/connectors/slack"
+        jira_root = "/api/v1/connectors/jira"
         assert (await client.get(root)).json()["origin"] == origin
         assert (await client.post(root + "/start", headers={"Origin": ORIGIN})).status_code == 409
         google_start = await client.post(ROOT + "/start")
         slack_start = await client.post(root + "/start")
+        jira_start = await client.post(jira_root + "/start")
         google_state = parse_qs(urlsplit(google_start.json()["authorization_url"]).query)["state"][
             0
         ]
         slack_state = parse_qs(urlsplit(slack_start.json()["authorization_url"]).query)["state"][0]
+        jira_state = parse_qs(urlsplit(jira_start.json()["authorization_url"]).query)["state"][0]
+        assert client.cookies.get(transaction_cookie("jira"), path=JIRA_CALLBACK)
         assert client.cookies.get(transaction_cookie("slack"), path=SLACK_CALLBACK)
         assert client.cookies.get(transaction_cookie("gmail"), path=CALLBACK)
         assert (
@@ -192,8 +205,13 @@ async def test_slack_parallel_provider_isolation(
         ).headers["location"] == "/app?connector=connected#connectors"
         assert (await client.get(ROOT)).json()["account"] == "fixture@example.test"
         assert (await client.get(root)).json()["account"] == "fixture · Test workspace"
+        assert (
+            await client.get(JIRA_CALLBACK, params={"state": jira_state, "code": "fixture"})
+        ).headers["location"] == "/app?connector=connected&provider=jira#connectors"
+        assert (await client.get(jira_root)).json()["account"] == "fixture · Test Jira"
         assert (await client.delete(root)).status_code == 204
         assert (await client.get(root)).json()["account"] is None
         assert (await client.get(ROOT)).json()["account"] == "fixture@example.test"
+        assert (await client.get(jira_root)).json()["account"] == "fixture · Test Jira"
         assert (await client.delete("/api/v1/session")).status_code == 204
         assert (await client.get(ROOT)).status_code == 401

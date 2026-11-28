@@ -15,7 +15,7 @@ from continuum.http.dependencies import SESSION_COOKIE, authenticated, session_s
 router = APIRouter(tags=["connectors"])
 TRANSACTION_COOKIE = "continuum_gmail_transaction"
 LOGGER = logging.getLogger("continuum.connectors")
-Provider = Literal["gmail", "slack"]
+Provider = Literal["gmail", "slack", "jira"]
 
 
 def transaction_cookie(provider: Provider) -> str:
@@ -28,7 +28,7 @@ def callback_path(provider: Provider) -> str:
 
 def connection_origin(request: Request, provider: Provider) -> str | None:
     settings: Settings = request.app.state.settings
-    config = settings.gmail if provider == "gmail" else settings.slack
+    config = {"gmail": settings.gmail, "slack": settings.slack, "jira": settings.jira}[provider]
     if config is None:
         return None
     parsed = urlsplit(config.redirect_uri)

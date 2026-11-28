@@ -483,16 +483,16 @@ export function Landing() {
             <p className="landing-eyebrow">CONNECTED KNOWLEDGE</p>
             <h2>One place for context.</h2>
             <p>
-              Start with the verified workbook connector. Live organizational integrations are the
-              next development phase.
+              Start with the verified workbook connector. Gmail, Slack and Jira can be authorized in
+              our connector pilots; live record synchronization is the next phase.
             </p>
           </div>
           <div className="landing-integrations-list">
             {[
               { icon: FileText, name: "Excel", status: "Available" },
-              { icon: MessagesSquare, name: "Slack", status: "Planned" },
-              { icon: ListChecks, name: "Jira", status: "Planned" },
-              { icon: Mail, name: "Gmail", status: "Planned" },
+              { icon: MessagesSquare, name: "Slack", status: "OAuth pilot" },
+              { icon: ListChecks, name: "Jira", status: "OAuth pilot" },
+              { icon: Mail, name: "Gmail", status: "OAuth pilot" },
             ].map(({ icon: Icon, name, status }) => (
               <div key={name}>
                 <Icon size={22} aria-hidden="true" />
