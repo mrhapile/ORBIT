@@ -34,6 +34,17 @@ at `data/snapshots/continuum.sqlite`, and prints its SHA-256, source counts,
 decision version count and relationship count. Failed imports retain the last
 valid snapshot. See [ingestion runbook](docs/runbooks/ingestion.md).
 
+## Resolve decisions locally (G2)
+
+```sh
+.venv/bin/python tools/resolve/main.py 'Why did the release window change?' \
+  --project P001 --viewer-role Staff --as-of '2026-08-12 09:00:00'
+make verify-practice WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
+```
+
+The local harness uses the same trusted resolver planned for the authenticated
+API. See the [resolution runbook](docs/runbooks/resolution.md).
+
 ## Repository
 
 - `apps/api`: FastAPI, application services, domain and adapters.

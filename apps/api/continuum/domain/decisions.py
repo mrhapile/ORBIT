@@ -24,6 +24,27 @@ class DecisionVersion:
     effective_at: int
 
 
+@dataclass(frozen=True)
+class MeetingContext:
+    rationale: str
+    alternative: str
+
+
+def extract_meeting_context(
+    excerpt: str, project: str, version: DecisionVersion
+) -> MeetingContext | None:
+    """Recognize only the recorded confirmation template for this exact decision."""
+    pattern = (
+        rf"Review of {re.escape(project)}: (?P<reason>.+?)\. "
+        rf"The manager confirmed {re.escape(version.value)} for {re.escape(version.topic)}; "
+        rf"alternative (?P<alternative>.+?) remains unapproved\. See {re.escape(version.doc_id)}\."
+    )
+    match = re.fullmatch(pattern, excerpt)
+    if match is None:
+        return None
+    return MeetingContext(match["reason"], match["alternative"])
+
+
 def extract_version(row: SourceRow, effective_at: int) -> DecisionVersion:
     predecessor = row.optional_text("supersedes_doc")
     match = (_REVISION if predecessor else _INITIAL).fullmatch(row.text("body"))

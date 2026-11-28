@@ -1,4 +1,4 @@
-.PHONY: bootstrap check test build api web ingest
+.PHONY: bootstrap check test build api web ingest verify-practice verify-history
 
 WORKBOOK ?= data/raw/PS01_Missing_Context.xlsx
 
@@ -27,3 +27,9 @@ web:
 
 ingest:
 	.venv/bin/python tools/ingest/main.py "$(WORKBOOK)"
+
+verify-practice:
+	.venv/bin/python eval/verify_practice.py "$(WORKBOOK)"
+
+verify-history:
+	.venv/bin/python eval/verify_history.py "$(WORKBOOK)"

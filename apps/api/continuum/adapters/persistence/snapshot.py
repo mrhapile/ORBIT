@@ -43,52 +43,56 @@ def readonly(path: Path) -> sqlite3.Connection:
 
 def inspect_snapshot(path: Path) -> SnapshotInfo:
     with closing(readonly(path)) as connection:
-        if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
-            raise IngestionError("Snapshot schema version is unsupported")
-        if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
-            raise IngestionError("Snapshot integrity check failed")
-        if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
-            raise IngestionError("Snapshot contains dangling references")
-        row = connection.execute(
-            "SELECT source_sha256, counts_json, schema_version, version_count, "
-            "edge_count, policy_count FROM snapshot WHERE singleton = 1"
-        ).fetchone()
-        if row is None or row[2] != SCHEMA_VERSION:
-            raise IngestionError("Snapshot manifest is missing or invalid")
-        digest, counts_json, _, version_count, edge_count, policy_count = row
-        counts = json.loads(counts_json)
-        if (
-            not isinstance(digest, str)
-            or len(digest) != 64
-            or any(char not in "0123456789abcdef" for char in digest)
-            or not isinstance(counts, dict)
-            or set(counts) != set(SCHEMAS)
-            or any(type(value) is not int or value < 0 for value in counts.values())
-        ):
-            raise IngestionError("Snapshot manifest is malformed")
-        actual = {
-            table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in RUNTIME_TABLES
-        }
-        if any(actual[sheet.lower()] != counts[sheet] for sheet in ENTITY_SHEETS):
-            raise IngestionError("Snapshot row counts do not match its manifest")
-        if (
-            actual["entities"] != sum(counts[sheet] for sheet in ENTITY_SHEETS)
-            or actual["viewer_roles"] != counts["Access_Rules"]
-        ):
-            raise IngestionError("Snapshot entity or policy counts are inconsistent")
-        approved = connection.execute(
-            "SELECT COUNT(*) FROM documents WHERE status = 'Approved'"
-        ).fetchone()[0]
-        if actual["decision_versions"] != approved:
-            raise IngestionError("Snapshot decision ledger is incomplete")
-        if (actual["decision_versions"], actual["edges"], actual["access_policy"]) != (
-            version_count,
-            edge_count,
-            policy_count,
-        ):
-            raise IngestionError("Snapshot derived row counts do not match its manifest")
-        return SnapshotInfo(digest, counts, actual["decision_versions"], actual["edges"])
+        return inspect_connection(connection)
+
+
+def inspect_connection(connection: sqlite3.Connection) -> SnapshotInfo:
+    if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        raise IngestionError("Snapshot schema version is unsupported")
+    if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
+        raise IngestionError("Snapshot integrity check failed")
+    if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise IngestionError("Snapshot contains dangling references")
+    row = connection.execute(
+        "SELECT source_sha256, counts_json, schema_version, version_count, "
+        "edge_count, policy_count FROM snapshot WHERE singleton = 1"
+    ).fetchone()
+    if row is None or row[2] != SCHEMA_VERSION:
+        raise IngestionError("Snapshot manifest is missing or invalid")
+    digest, counts_json, _, version_count, edge_count, policy_count = row
+    counts = json.loads(counts_json)
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+        or not isinstance(counts, dict)
+        or set(counts) != set(SCHEMAS)
+        or any(type(value) is not int or value < 0 for value in counts.values())
+    ):
+        raise IngestionError("Snapshot manifest is malformed")
+    actual = {
+        table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        for table in RUNTIME_TABLES
+    }
+    if any(actual[sheet.lower()] != counts[sheet] for sheet in ENTITY_SHEETS):
+        raise IngestionError("Snapshot row counts do not match its manifest")
+    if (
+        actual["entities"] != sum(counts[sheet] for sheet in ENTITY_SHEETS)
+        or actual["viewer_roles"] != counts["Access_Rules"]
+    ):
+        raise IngestionError("Snapshot entity or policy counts are inconsistent")
+    approved = connection.execute(
+        "SELECT COUNT(*) FROM documents WHERE status = 'Approved'"
+    ).fetchone()[0]
+    if actual["decision_versions"] != approved:
+        raise IngestionError("Snapshot decision ledger is incomplete")
+    if (actual["decision_versions"], actual["edges"], actual["access_policy"]) != (
+        version_count,
+        edge_count,
+        policy_count,
+    ):
+        raise IngestionError("Snapshot derived row counts do not match its manifest")
+    return SnapshotInfo(digest, counts, actual["decision_versions"], actual["edges"])
 
 
 def publish_snapshot(batch: ValidatedBatch, destination: Path, migration: Path) -> SnapshotInfo:

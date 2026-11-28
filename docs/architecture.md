@@ -21,10 +21,12 @@ Dependencies flow from HTTP to application to domain. Adapters implement applica
 
 ## Current checkpoint
 
-G1 provides offline workbook ingestion, a normalized SQLite snapshot, decision
-versions, evidence graph edges, policy rows and read-only readiness checks.
-Authentication, authorized resolution, evidence endpoints and product screens
-are upcoming checkpoints. The public health routes expose only service status.
+G2 provides deterministic context resolution over the G1 snapshot. The
+application service selects the approved decision at an explicit cutoff,
+resolves project and topic, separates business rationale from authority
+selection and returns only eligible source citations. Authentication, public
+query routes, evidence endpoints and product screens are upcoming checkpoints.
+The public health routes expose only service status.
 
 ## Source contract
 
@@ -44,3 +46,17 @@ visibility, time and supersession; it derives the ledger and graph edges.
 SQL migration, verifies integrity and atomically replaces the destination.
 The runtime uses read-only connections. Practice queries are validated during
 import and deliberately excluded from the runtime evidence tables.
+
+## Context resolution boundary
+
+`domain.resolution` selects approved version heads by time and supersession.
+`domain.query` normalizes explicit timestamps and reviewed topic aliases.
+`application.resolution.ContextResolver` accepts a trusted viewer role and
+uses the `ResolutionRepository` port. The SQLite implementation pins a single
+read transaction, checks manifest integrity and filters evidence by visibility
+and time. Hidden approved heads suppress stale visible predecessors; the
+selector receives only chain metadata for these cases.
+
+The local harness `tools/resolve/main.py` provides development verification.
+No unauthenticated endpoint accepts a client-supplied viewer role. G3 will
+connect the resolver to server-side identity and authorization.
