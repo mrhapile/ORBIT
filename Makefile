@@ -1,4 +1,4 @@
-.PHONY: bootstrap check test build api web ingest verify-practice verify-history provision-demo verify-api contracts check-contracts test-e2e benchmark
+.PHONY: bootstrap check test build api web ingest verify-practice verify-history provision-demo verify-api contracts check-contracts test-e2e benchmark release prepare-release-snapshot
 
 WORKBOOK ?= data/raw/PS01_Missing_Context.xlsx
 
@@ -43,6 +43,12 @@ verify-api:
 
 benchmark:
 	.venv/bin/python -m eval.benchmark "$(WORKBOOK)"
+
+release:
+	.venv/bin/python -m tools.build_release "$(WORKBOOK)"
+
+prepare-release-snapshot:
+	.venv/bin/python -m tools.build_release "$(WORKBOOK)" --docker-input
 
 contracts:
 	.venv/bin/python -m tools.export_openapi | node_modules/.bin/openapi-typescript --output apps/web/src/api/schema.ts

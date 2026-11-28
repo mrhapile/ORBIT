@@ -6,6 +6,23 @@ const credentials = credentialsPath
   ? (JSON.parse(readFileSync(credentialsPath, "utf8")) as Record<string, { password: string }>)
   : null;
 
+// The packaged offline smoke test permits only requests to its local server.
+const localOnly = process.env.CONTINUUM_E2E_LOCAL_ONLY === "1";
+let externalRequests = 0;
+test.beforeEach(async ({ context, baseURL }) => {
+  if (!localOnly) return;
+  externalRequests = 0;
+  const allowed = new URL(baseURL!).origin;
+  await context.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === allowed) return route.fallback();
+    externalRequests += 1;
+    return route.abort();
+  });
+});
+test.afterEach(() => {
+  if (localOnly) expect(externalRequests).toBe(0);
+});
+
 async function login(page: Page, user: "staff" | "manager" | "external") {
   if (credentials) {
     // Real local secrets never appear in browser action traces.

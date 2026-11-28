@@ -15,3 +15,11 @@ data
 coverage
 playwright-report
 test-results
+eval
+tests
+tools
+docs
+release
+**/*.egg-info
+release-input/*
+!release-input/continuum.sqlite

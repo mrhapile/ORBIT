@@ -25,4 +25,6 @@ coverage/
 playwright-report/
 test-results/
 eval/results/
+release/
+release-input/
 .DS_Store

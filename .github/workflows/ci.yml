@@ -26,3 +26,16 @@ jobs:
       - run: make check-contracts
       - run: npx playwright install --with-deps chromium
       - run: make test-e2e
+  container-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.5"
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements.lock
+      - run: .venv/bin/python -m pip install --no-deps --no-build-isolation -e .
+      - run: .venv/bin/python -m tools.container_smoke prepare-fixture
+      - run: docker build -t continuum:ci .
+      - run: .venv/bin/python -m tools.container_smoke smoke

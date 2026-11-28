@@ -26,18 +26,34 @@ http://127.0.0.1:8000.
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 503 when the local snapshot is missing, corrupt or incompatible.
 
+## Offline release (G7)
+
+Build a portable archive on the target OS/architecture with Python 3.14.5:
+
+```sh
+make release WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
+```
+
+The ignored `release/` archive includes the compiled frontend, pinned runtime
+wheels, application wheel and validated SQLite snapshot. It excludes raw
+workbooks, local credentials, tests and evaluation oracles. Extract into a
+private directory and use the bundled `launch.py`; installation requires no
+network, Node, repository checkout or Docker. See the
+[release runbook](docs/runbooks/release.md) for setup, account provisioning,
+verification and the container gate.
+
 ## Run with Docker
 
 Build the image from the repository root:
 
 ```sh
+make prepare-release-snapshot WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
 docker build -t continuum .
 ```
 
-The image contains the API and compiled frontend, but not local credentials or
-the SQLite snapshot. After provisioning local demo credentials and creating
-`data/snapshots/continuum.sqlite`, run it with the local environment and a
-read-only snapshot mount:
+The recipe includes the API, compiled frontend and validated read-only SQLite
+snapshot, but not local credentials. After provisioning local demo accounts,
+run the image with a loopback-only published port and a read-only filesystem:
 
 ```sh
 set -a
@@ -45,14 +61,15 @@ set -a
 set +a
 
 docker run --rm --name continuum \
-  -p 8000:8000 \
+  --read-only --tmpfs /tmp \
+  -p 127.0.0.1:8000:8000 \
+  -e PORT=8000 -e CONTINUUM_LOCAL_CONTAINER=1 \
   -e CONTINUUM_REQUIRE_AUTH \
   -e CONTINUUM_SESSION_SECRET \
   -e CONTINUUM_DEMO_ACCOUNTS \
   -e CONTINUUM_ALLOWED_ORIGINS \
   -e CONTINUUM_SECURE_COOKIE \
   -e CONTINUUM_SESSION_TTL \
-  -v "$PWD/data/snapshots:/app/data/snapshots:ro" \
   continuum
 ```
 
@@ -60,6 +77,9 @@ Open http://127.0.0.1:8000. For hosted use, provide the authentication
 environment variables described in the
 [authentication runbook](docs/runbooks/authentication.md) through your
 deployment platform; do not use the local demo credentials.
+Do not enable `CONTINUUM_LOCAL_CONTAINER` on a hosted deployment. The image
+uses the configured `PORT` and a readiness health check. Docker execution
+is pending on a Docker-capable machine; the portable release has been tested.
 
 Local demo passwords are generated once into the ignored
 `data/raw/demo-credentials.json` file. `make api` starts the authenticated API

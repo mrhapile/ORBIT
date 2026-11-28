@@ -1,9 +1,9 @@
 # Continuum — Development progress and remaining roadmap
 
 - **Project:** INNOVEDAM 2026 · PS-01 — The Missing Context
-- **Status:** G0–G6 implemented and locally verified; initial G7 container files added
+- **Status:** G0–G6 complete; G7 offline release verified, Docker execution pending
 - **Last updated:** 28 November 2026
-- **Repository baseline before G6:** `234122c` on `main`
+- **Repository baseline before G7:** `4c4e7f9` on `main`
 - **Next checkpoint:** G7 — Release packaging, performance and offline verification
 
 This document explains the product, what we have implemented, how it works, what we have tested, and what the team still needs to build. It is a practical handoff for anyone joining the project.
@@ -57,12 +57,12 @@ This behavior is already implemented and tested.
 | G3 | Authentication, permissions and API | Complete | `239dca1` |
 | G4 | Employee frontend and API integration | Complete | `e0c8348` |
 | G5 | Dedicated timeline, Decision Explorer, graph interface and UX refinement | Complete | `234122c` |
-| G6 | Final benchmark and evaluation report | Complete | G6 checkpoint commit |
-| G7 | Release packaging, performance and offline verification | Started; Dockerfile exists, gate pending | `bda5174`, `689de1d` |
+| G6 | Final benchmark and evaluation report | Complete | `4c4e7f9` |
+| G7 | Release packaging, performance and offline verification | Offline release verified; Docker/manual rehearsal gate pending | G7 checkpoint commit |
 | G8 | Free-tier deployment and release smoke tests | Pending | — |
 | G9 | Final freeze, submission and jury rehearsal | Pending | — |
 
-G0–G6 are implemented and locally verified. G7–G9 remain; initial Docker packaging was added separately after G4.
+G0–G6 are implemented and locally verified. G7's portable offline release is verified; Docker execution and manual rehearsal remain. G8–G9 follow.
 
 Two additional commits are present on `main`:
 
@@ -688,31 +688,25 @@ The challenge handbook gives ten benchmark marks: three for correctness, two for
 
 **Objective:** Create a reproducible release that does not depend on the developer workstation state.
 
-Current local builds are verified. Initial container configuration already exists from commits `bda5174` and `689de1d`, but the final container and offline release have not been verified.
+The G7 portable offline archive has been built and verified with network access denied during installation and restricted to loopback at runtime. It includes a compiled frontend, pinned runtime wheels, application wheel, validated snapshot and integrity manifest. Account provisioning is separate. The full benchmark still passes 678/678, Python tests 100/100, fixture browser tests 14/14, packaged browser scenarios 5/5, and release smoke checks 36/36. Measured warm localhost HTTP p95 is 4.160 ms, four-worker client p95 12.901 ms and observed server RSS 64.5 MiB. See the [release report](Continuum_G7_Release_Report.md) and [runbook](runbooks/release.md).
 
 **Already added:**
 
-- Multi-stage Dockerfile that builds React using Node 24 and runs FastAPI on a Python 3.15.2-slim image.
-- Non-root runtime user, port 8000, safe logging configuration and a liveness health check.
-- Docker exclusions for source data, credentials, local dependencies and test results.
-- README instructions for a local read-only snapshot mount and environment-based authentication.
-- Expanded Python compatibility declaration and CI version matrix.
+- Multi-stage Dockerfile pins Node 24.11.0 Alpine and Python 3.14.5 slim registry digests, matching the tested local runtime.
+- Non-root runtime user, configurable `PORT`, safe logging and readiness health check.
+- Runtime-only dependency lock, baked validated snapshot, excluded credentials and evaluation code.
+- Portable offline archive, manifest, launcher and separate account provisioning.
+- CI synthetic fixture container build/smoke job; actual Docker execution is pending.
 
-The current image installs backend dependencies from `pyproject.toml`, excludes the snapshot and relies on a local read-only mount. The cloud/offline release plan needs a verified method to include the approved synthetic snapshot in the release image, or an equivalent read-only distribution strategy.
+The container recipe uses the prepared, ignored `release-input/continuum.sqlite` rather than a raw workbook or local mount. The offline archive is already verified. Docker is not installed on the demo workstation, so the updated container recipe must still be executed on a Docker-capable machine.
 
-Work to complete:
+Remaining gate items:
 
-- Verify the existing multi-stage Dockerfile on a clean environment; pin runtime dependencies and base-image identities for a reproducible release.
-- Build the React assets, validate the snapshot and package only necessary runtime files.
-- Keep credentials, private local files, tests and jury fixtures out of the runtime image.
-- Verify the existing non-root runtime can read the snapshot and adapt the server to the deployment platform's configured port rather than assuming 8000.
-- Verify readiness and startup on a clean environment. The current image health check uses liveness; the final release should separately verify snapshot readiness.
-- Measure warm query median and p95 latency, memory use, concurrency and error behavior.
-- Test a restart. The same baked snapshot must be available and sessions must be cleared.
-- Keep a locally available release image and an offline startup guide.
-- Rehearse using the application with Wi-Fi disconnected.
+- Execute the Docker build and synthetic smoke job on a Docker-capable runner, then smoke the actual snapshot image.
+- Confirm the image's non-root/read-only operation, readiness and configurable port; record container measurements and restart behavior.
+- Save a private local release image if needed and rehearse the verified offline bundle with Wi-Fi physically disconnected.
 
-**Gate:** Another teammate can start the packaged release from documented instructions, run the demo and repeat the evaluation. The target warm p95 in the roadmap is below one second on the demo laptop; record the actual result.
+**Gate:** Portable install, launch, restart, integrity, network isolation, browser smoke and local warm p95 target have passed. Docker execution and literal Wi-Fi-disconnected rehearsal are outstanding, so the full G7 gate is not yet closed.
 
 ### G8 — Free-tier deployment and release smoke tests
 
@@ -806,7 +800,7 @@ We should preserve the working deterministic decision resolver when extending re
 ### Recommended next order
 
 1. Reproduce the benchmark from the clean G6 checkpoint commit.
-2. Package an offline-capable version and verify the final container (G7).
+2. Run the remaining G7 Docker and manual offline rehearsal gates.
 3. Deploy a free hosted version if permitted (G8).
 4. Freeze, rehearse and submit (G9).
 
@@ -826,6 +820,6 @@ The following files are the deeper technical source for this handoff:
 
 ## Current handoff
 
-G0 through G6 are finished and locally verified. The application runs locally, resolves actual organizational decisions, explains them with authorized evidence and offers dedicated decision, timeline and graph exploration. A reproducible benchmark documents the exercised behavior. Initial G7 Docker configuration has also been committed, but it has not yet passed the release gate.
+G0 through G6 are finished and locally verified. The application runs locally, resolves actual organizational decisions, explains them with authorized evidence and offers dedicated decision, timeline and graph exploration. A reproducible benchmark documents the exercised behavior. G7's offline archive is verified and measured; its Docker runtime gate and manual rehearsal remain.
 
 The next step is G7: package and verify the offline-ready release, then focus on zero-cost hosting and the final jury demonstration.
