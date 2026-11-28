@@ -22,6 +22,41 @@ http://127.0.0.1:8000.
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 503 when the local snapshot is missing, corrupt or incompatible.
 
+## Run with Docker
+
+Build the image from the repository root:
+
+```sh
+docker build -t continuum .
+```
+
+The image contains the API and compiled frontend, but not local credentials or
+the SQLite snapshot. After provisioning local demo credentials and creating
+`data/snapshots/continuum.sqlite`, run it with the local environment and a
+read-only snapshot mount:
+
+```sh
+set -a
+. ./.env.local
+set +a
+
+docker run --rm --name continuum \
+  -p 8000:8000 \
+  -e CONTINUUM_REQUIRE_AUTH \
+  -e CONTINUUM_SESSION_SECRET \
+  -e CONTINUUM_DEMO_ACCOUNTS \
+  -e CONTINUUM_ALLOWED_ORIGINS \
+  -e CONTINUUM_SECURE_COOKIE \
+  -e CONTINUUM_SESSION_TTL \
+  -v "$PWD/data/snapshots:/app/data/snapshots:ro" \
+  continuum
+```
+
+Open http://127.0.0.1:8000. For hosted use, provide the authentication
+environment variables described in the
+[authentication runbook](docs/runbooks/authentication.md) through your
+deployment platform; do not use the local demo credentials.
+
 Local demo passwords are generated once into the ignored
 `data/raw/demo-credentials.json` file. `make api` starts the authenticated API
 using the ignored `.env.local` configuration. Open the app and sign in with
