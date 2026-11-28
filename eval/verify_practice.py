@@ -9,6 +9,7 @@ from continuum.adapters.persistence.resolution import SQLiteResolutionRepository
 from continuum.application.resolution import ContextResolver, DecisionQuery
 from continuum.domain.query import parse_as_of
 from continuum.domain.resolution import ResolutionStatus
+from eval.results import Results
 
 
 @dataclass(frozen=True)
@@ -45,21 +46,17 @@ EXPECTED: dict[str, Expected | None] = {
 }
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Evaluate the released practice set")
-    parser.add_argument("workbook", type=Path)
-    parser.add_argument("--snapshot", type=Path, default=Path("data/snapshots/continuum.sqlite"))
-    args = parser.parse_args()
-    batch = get_connector("excel").read(args.workbook)
+def evaluate(workbook: Path, snapshot: Path) -> Results:
+    batch = get_connector("excel").read(workbook)
     queries = batch.rows["Practice_Queries"]
     if {row.text("query_id") for row in queries} != set(EXPECTED):
-        parser.exit(1, "Practice set does not match the released participant set.\n")
-    repository = SQLiteResolutionRepository(args.snapshot)
+        raise ValueError("Practice set does not match the released participant set.")
+    repository = SQLiteResolutionRepository(snapshot)
     with repository.read() as reader:
         if reader.snapshot_id != batch.sha256:
-            parser.exit(1, "Snapshot and workbook hashes differ. Re-import the workbook.\n")
+            raise ValueError("Snapshot and workbook hashes differ. Re-import the workbook.")
     resolver = ContextResolver(repository)
-    passed = 0
+    results = Results()
     authorized_passed = 0
     denied_passed = 0
     for row in queries:
@@ -79,6 +76,9 @@ def main() -> int:
                 and answer.business_reason is None
                 and answer.previous_value is None
                 and answer.author_id is None
+                and answer.author_name is None
+                and answer.business_reason_source_id is None
+                and answer.effective_at is None
                 and answer.snapshot_id is None
                 and not answer.citations
                 and not answer.alternatives
@@ -99,6 +99,7 @@ def main() -> int:
                     expected.previous: "previous_approved_decision",
                     expected.meeting: "confirmation",
                 }
+                and len(answer.citations) == 3
                 and all(
                     parse_as_of(item.timestamp).seconds <= parse_as_of(cutoff).seconds
                     for item in answer.citations
@@ -117,16 +118,28 @@ def main() -> int:
                 and evidence[item.source_id].text("visibility") in allowed
                 and parse_as_of(evidence[item.source_id].text("timestamp")).seconds
                 <= parse_as_of(cutoff).seconds
+                and parse_as_of(evidence[item.source_id].text("timestamp")).seconds
+                == parse_as_of(item.timestamp).seconds
                 for item in answer.citations
             )
             authorized_passed += int(ok)
-        passed += int(ok)
+        results.check(
+            ok, identifier, "authorization" if expected is None else "answer_and_evidence"
+        )
         print(f"{identifier}: {'PASS' if ok else 'FAIL'} ({answer.status})")
     print(
-        f"Practice: {passed}/{len(queries)}; authorized: {authorized_passed}/12; "
+        f"Practice: {results.passed}/{len(queries)}; authorized: {authorized_passed}/12; "
         f"denied: {denied_passed}/2"
     )
-    return int(passed != len(queries))
+    return results
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Evaluate the released practice set")
+    parser.add_argument("workbook", type=Path)
+    parser.add_argument("--snapshot", type=Path, default=Path("data/snapshots/continuum.sqlite"))
+    args = parser.parse_args()
+    return int(not evaluate(args.workbook, args.snapshot).ok)
 
 
 if __name__ == "__main__":

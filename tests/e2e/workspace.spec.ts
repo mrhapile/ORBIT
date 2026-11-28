@@ -101,6 +101,77 @@ test("G5 mobile navigation and graph stay inside the viewport", async ({ page },
   await expect(page.getByRole("heading", { name: "Ask Continuum", exact: true })).toBeVisible();
 });
 
+test("G6 explorer role switch clears restricted decisions and graph nodes", async ({ page }) => {
+  await page.goto("/");
+  await login(page, "manager");
+  await setDate(page, "2026-08-24T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P005");
+  await page.getByRole("button", { name: "Decision Explorer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "24-hour coverage" })).toBeVisible();
+  await page.getByRole("button", { name: "Knowledge Graph", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Select D023 / })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await login(page, "staff");
+  await setDate(page, "2026-08-24T09:00:00");
+  await page.getByRole("button", { name: "Knowledge Graph", exact: true }).click();
+  await expect(page.locator("#project-select option[value='P005']")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Select D023 / })).toHaveCount(0);
+  await expect(page.getByText("24-hour coverage", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await login(page, "external");
+  await page.getByRole("button", { name: "Time Machine", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Select a project", exact: true })).toBeVisible();
+  await expect(page.locator("#project-select option")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Open source/ })).toHaveCount(0);
+});
+
+test("G6 delayed graph response cannot restore evidence after a cutoff change", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  let release!: () => void;
+  let received!: () => void;
+  let finished!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const captured = new Promise<void>((resolve) => {
+    received = resolve;
+  });
+  const done = new Promise<void>((resolve) => {
+    finished = resolve;
+  });
+  await page.route(
+    "**/api/v1/graph/P001?*",
+    async (route) => {
+      try {
+        const response = await route.fetch();
+        received();
+        await gate;
+        await route.fulfill({ response });
+      } catch {
+        // Switching historical context cancels the old request.
+      } finally {
+        finished();
+      }
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Knowledge Graph", exact: true }).click();
+  await captured;
+  await setDate(page, "2026-08-06T12:00:00");
+  await expect(page.getByRole("button", { name: /^Select D002 / })).toBeVisible();
+  release();
+  await done;
+  await expect(page.getByRole("button", { name: /^Select D003 / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Select N001 / })).toHaveCount(0);
+});
+
 test("Staff resolves Atlas and opens historically eligible evidence", async ({
   page,
 }, testInfo) => {

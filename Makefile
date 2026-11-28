@@ -1,4 +1,4 @@
-.PHONY: bootstrap check test build api web ingest verify-practice verify-history provision-demo verify-api contracts check-contracts test-e2e
+.PHONY: bootstrap check test build api web ingest verify-practice verify-history provision-demo verify-api contracts check-contracts test-e2e benchmark
 
 WORKBOOK ?= data/raw/PS01_Missing_Context.xlsx
 
@@ -40,6 +40,9 @@ provision-demo:
 
 verify-api:
 	.venv/bin/python -m eval.verify_api "$(WORKBOOK)"
+
+benchmark:
+	.venv/bin/python -m eval.benchmark "$(WORKBOOK)"
 
 contracts:
 	.venv/bin/python -m tools.export_openapi | node_modules/.bin/openapi-typescript --output apps/web/src/api/schema.ts

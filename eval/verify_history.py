@@ -9,6 +9,7 @@ from continuum.adapters.persistence.resolution import SQLiteResolutionRepository
 from continuum.application.resolution import ContextResolver, DecisionQuery
 from continuum.domain.query import parse_as_of
 from continuum.domain.resolution import ResolutionStatus
+from eval.results import Results
 
 # Participant-only oracle. Dates and evidence IDs are read from the source.
 TOPICS = (
@@ -45,24 +46,18 @@ def shifted(timestamp: str, seconds: int) -> str:
     return (instant + timedelta(seconds=seconds)).isoformat()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Verify historical decision chains for all projects"
-    )
-    parser.add_argument("workbook", type=Path)
-    parser.add_argument("--snapshot", type=Path, default=Path("data/snapshots/continuum.sqlite"))
-    args = parser.parse_args()
-    batch = get_connector("excel").read(args.workbook)
+def evaluate(workbook: Path, snapshot: Path) -> Results:
+    batch = get_connector("excel").read(workbook)
     if {row.text("project_id") for row in batch.rows["Projects"]} != {
         f"P{number:03d}" for number in range(1, 21)
     }:
-        parser.exit(1, "Project set does not match the released participant set.\n")
-    repository = SQLiteResolutionRepository(args.snapshot)
+        raise ValueError("Project set does not match the released participant set.")
+    repository = SQLiteResolutionRepository(snapshot)
     with repository.read() as reader:
         if reader.snapshot_id != batch.sha256:
-            parser.exit(1, "Snapshot and workbook hashes differ. Re-import the workbook.\n")
+            raise ValueError("Snapshot and workbook hashes differ. Re-import the workbook.")
     resolver = ContextResolver(repository)
-    passed = total = 0
+    results = Results()
     for number, project in enumerate(
         sorted(batch.rows["Projects"], key=lambda row: row.text("project_id"))
     ):
@@ -127,8 +122,7 @@ def main() -> int:
                     for item in answer.citations
                 )
             )
-            total += 1
-            passed += int(ok)
+            results.check(ok, f"{project_id}: {label}", "temporal_authority")
             if not ok:
                 failures.append(label)
         denied_roles = ("External", "Staff") if role == "Manager" else ("External",)
@@ -146,13 +140,22 @@ def main() -> int:
                 and not answer.citations
                 and not answer.alternatives
             )
-            total += 1
-            passed += int(ok)
+            results.check(ok, f"{project_id}: {denied} denial", "authorization")
             if not ok:
                 failures.append(f"{denied} denial")
         print(f"{project_id}: {'PASS' if not failures else 'FAIL ' + ', '.join(failures)}")
-    print(f"Historical and access checks: {passed}/{total}")
-    return int(passed != total)
+    print(f"Historical and access checks: {results.passed}/{results.total}")
+    return results
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Verify historical decision chains for all projects"
+    )
+    parser.add_argument("workbook", type=Path)
+    parser.add_argument("--snapshot", type=Path, default=Path("data/snapshots/continuum.sqlite"))
+    args = parser.parse_args()
+    return int(not evaluate(args.workbook, args.snapshot).ok)
 
 
 if __name__ == "__main__":

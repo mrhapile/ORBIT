@@ -1,10 +1,10 @@
 # Continuum — Development progress and remaining roadmap
 
 - **Project:** INNOVEDAM 2026 · PS-01 — The Missing Context
-- **Status:** G0–G5 implemented and locally verified; initial G7 container files added
+- **Status:** G0–G6 implemented and locally verified; initial G7 container files added
 - **Last updated:** 28 November 2026
-- **Repository baseline before G5:** `4f66f40` on `main`
-- **Next checkpoint:** G6 — Final benchmark and evaluation report
+- **Repository baseline before G6:** `234122c` on `main`
+- **Next checkpoint:** G7 — Release packaging, performance and offline verification
 
 This document explains the product, what we have implemented, how it works, what we have tested, and what the team still needs to build. It is a practical handoff for anyone joining the project.
 
@@ -56,13 +56,13 @@ This behavior is already implemented and tested.
 | G2 | Context Resolution Engine | Complete | `1796ace` |
 | G3 | Authentication, permissions and API | Complete | `239dca1` |
 | G4 | Employee frontend and API integration | Complete | `e0c8348` |
-| G5 | Dedicated timeline, Decision Explorer, graph interface and UX refinement | Complete | G5 checkpoint commit |
-| G6 | Final benchmark and evaluation report | Pending | — |
+| G5 | Dedicated timeline, Decision Explorer, graph interface and UX refinement | Complete | `234122c` |
+| G6 | Final benchmark and evaluation report | Complete | G6 checkpoint commit |
 | G7 | Release packaging, performance and offline verification | Started; Dockerfile exists, gate pending | `bda5174`, `689de1d` |
 | G8 | Free-tier deployment and release smoke tests | Pending | — |
 | G9 | Final freeze, submission and jury rehearsal | Pending | — |
 
-G0–G5 are implemented and locally verified. G6–G9 remain; initial Docker packaging was added separately after G4.
+G0–G6 are implemented and locally verified. G7–G9 remain; initial Docker packaging was added separately after G4.
 
 Two additional commits are present on `main`:
 
@@ -607,7 +607,7 @@ On a machine with Google Chrome installed, the browser harness also accepts `PLA
 
 CI is configured to install dependencies, check Python and TypeScript, run backend tests, build the frontend, check OpenAPI drift and run browser tests. The updated CI matrix includes Python 3.14.5 and 3.15.2. Its remote results and the new Docker configuration have not been independently verified in this handoff; final hosted CI and release verification remain part of the release checkpoints.
 
-## 9. G5 delivered and remaining checkpoints G6–G9
+## 9. G5–G6 delivered and remaining checkpoints G7–G9
 
 ### G5 — Dedicated Decision Explorer, Time Machine and Knowledge Graph
 
@@ -660,15 +660,15 @@ The current Ask answer already shows an immediate previous/current comparison. T
 - Desktop, tablet and mobile layouts work at 320–1440 px.
 - Automated frontend/backend tests and the existing benchmark suites still pass.
 
-G5 is locally verified; the next development checkpoint is G6.
+G5 is locally verified and committed as `234122c`.
 
 ### G6 — Final benchmark and evaluation
 
 **Objective:** Produce reproducible evidence that the application works, including difficult and negative cases.
 
-Today, the benchmark harnesses already pass the released practice questions and extensive independent historical/access cases. G6 will run the complete tests against the integrated G5 application and make a formal report for the jury.
+G6 now provides a unified benchmark runner (`make benchmark`) and timestamped JSON/Markdown reports. The integrated workbook evaluation passed all 678 checks: 14 official practice rows, 144 historical/access checks, 320 role/API checks, 80 additional query variants and 120 exact historical explorer API checks. The regression suite passed 87 Python tests, 14 fixture-backed browser scenarios and five workbook-backed G5/G6 browser scenarios. Type checking, contract generation and production frontend build passed. These counts overlap and are not unique jury questions. The report records dataset and code fingerprints, per-check outcomes and measured sequential ASGI query latency; packaged performance remains G7 work.
 
-Work to complete:
+Delivered verification:
 
 - Re-run the 14 official practice queries using their exact inputs and as-of times.
 - Verify expected values, reasons, citations, authorization and time independently.
@@ -682,7 +682,7 @@ Work to complete:
 
 The challenge handbook gives ten benchmark marks: three for correctness, two for evidence/rationale, two for conflict/time, two for authorization/uncertainty and one for efficiency/usable evidence.
 
-**Gate:** A teammate can reproduce the evidence report from the frozen participant workbook, commit and documented commands. There must be no known unauthorized-disclosure, future-evidence or incorrect-authority blocker.
+**Gate:** Passed locally against the participant workbook with no observed unauthorized-disclosure, future-evidence or incorrect-authority blocker in the exercised cases. See the [evaluation report](Continuum_G6_Evaluation_Report.md) and [reproduction runbook](runbooks/evaluation.md). Rerun from the clean G6 commit for release evidence.
 
 ### G7 — Packaging, performance and offline release
 
@@ -773,7 +773,7 @@ A proposed eight-minute demo:
 
 ## 10. Work that is intentionally beyond the current MVP
 
-These are useful for a future enterprise product, but are not prerequisites for the remaining G6–G9 hackathon scope.
+These are useful for a future enterprise product, but are not prerequisites for the remaining G7–G9 hackathon scope.
 
 | Capability | Current position |
 |---|---|
@@ -805,8 +805,8 @@ We should preserve the working deterministic decision resolver when extending re
 
 ### Recommended next order
 
-1. Re-run and record the integrated G6 benchmark suite.
-2. Package an offline-capable version (G7).
+1. Reproduce the benchmark from the clean G6 checkpoint commit.
+2. Package an offline-capable version and verify the final container (G7).
 3. Deploy a free hosted version if permitted (G8).
 4. Freeze, rehearse and submit (G9).
 
@@ -826,6 +826,6 @@ The following files are the deeper technical source for this handoff:
 
 ## Current handoff
 
-G0 through G5 are finished and locally verified. The application runs locally, resolves actual organizational decisions, explains them with authorized evidence and offers dedicated decision, timeline and graph exploration. Initial G7 Docker configuration has also been committed, but it has not yet passed the release gate.
+G0 through G6 are finished and locally verified. The application runs locally, resolves actual organizational decisions, explains them with authorized evidence and offers dedicated decision, timeline and graph exploration. A reproducible benchmark documents the exercised behavior. Initial G7 Docker configuration has also been committed, but it has not yet passed the release gate.
 
-The next step is G6: produce the reproducible benchmark and evaluation report, then focus on packaging, zero-cost hosting and the final jury demonstration.
+The next step is G7: package and verify the offline-ready release, then focus on zero-cost hosting and the final jury demonstration.

@@ -118,6 +118,19 @@ make test-e2e
 See the [frontend runbook](docs/runbooks/frontend.md) for browser testing
 against synthetic fixtures and the real participant workbook.
 
+## Integrated benchmark (G6)
+
+```sh
+make benchmark WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
+```
+
+The runner checks the released practice set, all projects and roles, independent
+question variants and historical explorer boundaries. It writes timestamped JSON
+and Markdown reports under ignored `eval/results/` and exits nonzero on failure
+or incomplete coverage. For setup, full regression commands and latency scope,
+see the [evaluation runbook](docs/runbooks/evaluation.md) and
+[G6 evaluation report](docs/Continuum_G6_Evaluation_Report.md).
+
 ## Repository
 
 - `apps/api`: FastAPI, application services, domain and adapters.

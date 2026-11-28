@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 from pathlib import Path
+from time import perf_counter_ns
 
 import httpx
 from dotenv import load_dotenv
@@ -12,6 +13,8 @@ from continuum.adapters.connectors.registry import get_connector
 from continuum.adapters.persistence.snapshot import inspect_snapshot
 from continuum.bootstrap import create_app
 from continuum.config import Settings
+from continuum.domain.query import parse_as_of
+from eval.results import Results
 from eval.verify_history import TOPICS
 from eval.verify_practice import EXPECTED
 
@@ -20,22 +23,14 @@ NOW = "2026-11-28 12:00:00"
 UNAVAILABLE = {"detail": "Resource unavailable."}
 
 
-class Results:
-    def __init__(self) -> None:
-        self.passed = 0
-        self.total = 0
-
-    def check(self, condition: bool, label: str) -> None:
-        self.total += 1
-        self.passed += int(condition)
-        if not condition:
-            print(f"FAIL: {label}")
-
-
-async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
+async def evaluate(
+    workbook: Path, credentials: Path, env_file: Path, snapshot: Path | None = None
+) -> Results:
     if not load_dotenv(env_file):
         raise RuntimeError("Local authentication configuration is missing")
     settings = Settings.from_env()
+    if snapshot is not None:
+        settings = Settings(snapshot, settings.web_dist, settings.auth)
     if settings.auth is None:
         raise RuntimeError("Authentication is not configured")
     batch = get_connector("excel").read(workbook)
@@ -58,6 +53,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                 session.status_code == 200
                 and session.json() == {"username": username, "role": role},
                 f"{role} login",
+                "authentication",
             )
             if session.status_code != 200:
                 continue
@@ -80,6 +76,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                 allowed = active.text("visibility") in visible_labels
                 if allowed:
                     expected_projects.add(project_id)
+                start = perf_counter_ns()
                 result = await client.post(
                     ROOT + "/query",
                     json={
@@ -87,6 +84,10 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                         "project_id": project_id,
                         "as_of": NOW,
                     },
+                )
+                results.observe(
+                    "query_allowed" if allowed else "query_denied",
+                    (perf_counter_ns() - start) / 1_000_000,
                 )
                 history = await client.get(
                     ROOT + "/history",
@@ -121,6 +122,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                             for item in decisions
                         ),
                         label + " decision catalog",
+                        "answer_and_evidence",
                     )
                     results.check(
                         result.status_code == 200
@@ -129,18 +131,21 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                         and body["business_reason"] == reason
                         and body["citations"][0]["source_id"] == active_id,
                         label + " query",
+                        "answer_and_evidence",
                     )
                     results.check(
                         history.status_code == 200
                         and history.json()["versions"][-1]["source_id"] == active_id
                         and history.json()["versions"][-1]["state"] == "active",
                         label + " history",
+                        "temporal_authority",
                     )
                     results.check(
                         source.status_code == 200
                         and source.json()["source_id"] == active_id
                         and source.json()["excerpt"] == active.text("body"),
                         label + " source",
+                        "source_fidelity",
                     )
                     evidence_ids = set()
                     actor_ids = set()
@@ -167,6 +172,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                             for edge in graph_body.get("edges", [])
                         ),
                         label + " graph",
+                        "graph_evidence",
                     )
                 else:
                     results.check(
@@ -179,6 +185,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                         and not body["citations"]
                         and not body["alternatives"],
                         label + " denial",
+                        "authorization",
                     )
                     for name, response in (
                         ("history", history),
@@ -189,6 +196,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                         results.check(
                             response.status_code == 404 and response.json() == UNAVAILABLE,
                             label + " " + name + " denial",
+                            "authorization",
                         )
             listing = await client.get(ROOT + "/projects", params={"as_of": NOW})
             results.check(
@@ -196,6 +204,7 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                 and {project["project_id"] for project in listing.json()["projects"]}
                 == expected_projects,
                 f"{role} project list",
+                "authorization",
             )
             for row in batch.rows["Practice_Queries"]:
                 if row.text("viewer_role") != role:
@@ -215,20 +224,52 @@ async def evaluate(workbook: Path, credentials: Path, env_file: Path) -> int:
                     passed = (
                         body["status"] == "unavailable"
                         and not body["citations"]
-                        and body["value"] is None
+                        and not body["alternatives"]
+                        and all(
+                            body[key] is None
+                            for key in (
+                                "project_id",
+                                "project",
+                                "topic",
+                                "value",
+                                "previous_value",
+                                "business_reason",
+                                "author_id",
+                                "snapshot_id",
+                            )
+                        )
                     )
                 else:
                     passed = (
                         body["status"] == "answered"
+                        and body["project_id"] == row.text("project_id")
+                        and body["snapshot_id"] == batch.sha256
                         and body["value"] == expected.value
                         and body["business_reason"] == expected.reason
-                        and {citation["source_id"] for citation in body["citations"]}
-                        == {expected.current, expected.previous, expected.meeting}
+                        and body["business_reason_source_id"] == expected.current
+                        and {
+                            citation["source_id"]: citation["relationship"]
+                            for citation in body["citations"]
+                        }
+                        == {
+                            expected.current: "approved_decision",
+                            expected.previous: "previous_approved_decision",
+                            expected.meeting: "confirmation",
+                        }
+                        and all(
+                            parse_as_of(citation["timestamp"]).seconds
+                            <= parse_as_of(row.text("as_of")).seconds
+                            for citation in body["citations"]
+                        )
                     )
-                results.check(response.status_code == 200 and passed, identifier)
+                results.check(
+                    response.status_code == 200 and passed,
+                    identifier,
+                    "authorization" if expected is None else "practice_api",
+                )
             print(f"{role}: completed role matrix and matching practice cases")
     print(f"Authenticated API checks: {results.passed}/{results.total}")
-    return int(results.passed != results.total)
+    return results
 
 
 def main() -> int:
@@ -239,7 +280,7 @@ def main() -> int:
     parser.add_argument("--credentials", type=Path, default=Path("data/raw/demo-credentials.json"))
     parser.add_argument("--env-file", type=Path, default=Path(".env.local"))
     args = parser.parse_args()
-    return asyncio.run(evaluate(args.workbook, args.credentials, args.env_file))
+    return int(not asyncio.run(evaluate(args.workbook, args.credentials, args.env_file)).ok)
 
 
 if __name__ == "__main__":
