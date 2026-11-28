@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/gmail/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gmail Search */
+        post: operations["gmail_search_api_v1_connectors_gmail_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{provider}": {
         parameters: {
             query?: never;
@@ -379,6 +396,63 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** GmailEvidenceHit */
+        GmailEvidenceHit: {
+            /** Excerpt */
+            excerpt: string;
+            /** Matched Terms */
+            matched_terms: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Source Id */
+            source_id: string;
+            /** Title */
+            title: string;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** GmailSearchRequest */
+        GmailSearchRequest: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Confirm Read
+             * @constant
+             */
+            confirm_read: true;
+            /** Label */
+            label: string;
+            /** Query */
+            query: string;
+        };
+        /** GmailSearchResponse */
+        GmailSearchResponse: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Hits */
+            hits: components["schemas"]["GmailEvidenceHit"][];
+            /** Limited */
+            limited: boolean;
+            /**
+             * Provider
+             * @default gmail
+             * @constant
+             */
+            provider: "gmail";
+            /** Scanned */
+            scanned: number;
+            /** Skipped */
+            skipped: number;
+        };
         /** GraphNode */
         GraphNode: {
             /** Id */
@@ -610,6 +684,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatCapabilities"];
+                };
+            };
+        };
+    };
+    gmail_search_api_v1_connectors_gmail_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmailSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmailSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

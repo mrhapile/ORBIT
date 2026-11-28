@@ -1,4 +1,4 @@
-"""Session-owned OAuth connections; no imported evidence or persistent credentials yet."""
+"""Session-owned OAuth connections and bounded, transient evidence reads."""
 
 import base64
 import hashlib
@@ -7,7 +7,11 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol
+
+from continuum.application.connected_evidence import ConnectedBatch, ConnectedSearch, search_batch
+from continuum.application.sessions import RateLimited, SlidingLimiter
 
 
 class ConnectorError(Exception):
@@ -32,6 +36,12 @@ class LiveConnector(Protocol):
     def exchange(self, code: str, verifier: str) -> Grant: ...
 
 
+class RecordReader(Protocol):
+    def read(
+        self, grant: Grant, selection: str, check_active: Callable[[], None]
+    ) -> ConnectedBatch: ...
+
+
 @dataclass(frozen=True)
 class Pending:
     session: str = field(repr=False)
@@ -48,7 +58,12 @@ class Connection:
 
 
 class ConnectorService:
-    def __init__(self, providers: dict[str, LiveConnector], clock: Callable[[], float] = time.time):
+    def __init__(
+        self,
+        providers: dict[str, LiveConnector],
+        clock: Callable[[], float] = time.time,
+        readers: dict[str, RecordReader] | None = None,
+    ):
         self.providers = providers
         self.clock = clock
         self.lock = threading.Lock()
@@ -56,6 +71,10 @@ class ConnectorService:
         self.inflight: dict[tuple[str, str], str] = {}
         self.connections: dict[tuple[str, str], Connection] = {}
         self.slots = threading.BoundedSemaphore(4)
+        self.readers = readers or {}
+        self.read_slots = threading.BoundedSemaphore(2)
+        self.reading: set[tuple[str, str]] = set()
+        self.read_limit = SlidingLimiter(6, 60)
 
     def _prune(self) -> None:
         now = self.clock()
@@ -140,6 +159,55 @@ class ConnectorService:
             self._prune()
             connection = self.connections.get((session, provider))
             return connection.grant.account if connection else None
+
+    def search_records(
+        self,
+        session: str,
+        provider: str,
+        selection: str,
+        query: str,
+        as_of: datetime,
+        active: Callable[[str], bool],
+    ) -> ConnectedSearch:
+        key = (session, provider)
+        reader = self.readers.get(provider)
+        if reader is None:
+            raise ConnectorError("sync_unavailable")
+        with self.lock:
+            self._prune()
+            connection = self.connections.get(key)
+            if connection is None or not active(session):
+                raise ConnectorError("connection_required")
+            try:
+                self.read_limit.check(session)
+            except RateLimited:
+                raise ConnectorError("sync_busy") from None
+            if key in self.reading or not self.read_slots.acquire(blocking=False):
+                raise ConnectorError("sync_busy")
+            self.reading.add(key)
+
+        def check_active() -> None:
+            with self.lock:
+                self._prune()
+                if self.connections.get(key) is not connection or not active(session):
+                    raise ConnectorError("connection_changed")
+
+        try:
+            check_active()
+            batch = reader.read(connection.grant, selection, check_active)
+            hits = search_batch(batch, query, as_of)
+            check_active()
+            return ConnectedSearch(batch.scanned, batch.skipped, batch.limited, hits)
+        except ConnectorError as exc:
+            if exc.reason == "provider_authorization_expired":
+                with self.lock:
+                    if self.connections.get(key) is connection:
+                        self.connections.pop(key)
+            raise
+        finally:
+            with self.lock:
+                self.reading.discard(key)
+            self.read_slots.release()
 
     def disconnect(self, session: str, provider: str | None = None) -> None:
         with self.lock:

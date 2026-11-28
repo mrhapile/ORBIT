@@ -24,6 +24,7 @@ STATIC_ROUTES = frozenset(
         "/api/v1/connectors/gmail",
         "/api/v1/connectors/gmail/start",
         "/api/v1/connectors/gmail/callback",
+        "/api/v1/connectors/gmail/search",
         "/api/v1/connectors/slack",
         "/api/v1/connectors/slack/start",
         "/api/v1/connectors/slack/callback",

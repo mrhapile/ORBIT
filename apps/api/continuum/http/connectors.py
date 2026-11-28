@@ -1,13 +1,15 @@
 """Authenticated connector endpoints; provider-specific Lax transaction cookies."""
 
 import logging
+from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from continuum.application.connected_evidence import terms
 from continuum.application.live_connectors import ConnectorError, ConnectorService
 from continuum.config import Settings
 from continuum.http.dependencies import SESSION_COOKIE, authenticated, session_service
@@ -44,6 +46,73 @@ class ConnectorStatus(BaseModel):
 
 class AuthorizationStart(BaseModel):
     authorization_url: str
+
+
+class GmailSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    label: str = Field(min_length=1, max_length=120)
+    query: str = Field(min_length=2, max_length=200)
+    as_of: AwareDatetime
+    confirm_read: Literal[True]
+
+
+class GmailEvidenceHit(BaseModel):
+    source_id: str
+    occurred_at: datetime
+    title: str
+    excerpt: str
+    truncated: bool
+    matched_terms: int
+
+
+class GmailSearchResponse(BaseModel):
+    provider: Literal["gmail"] = "gmail"
+    as_of: datetime
+    scanned: int
+    skipped: int
+    limited: bool
+    hits: list[GmailEvidenceHit]
+
+
+@router.post("/connectors/gmail/search", response_model=GmailSearchResponse)
+def gmail_search(payload: GmailSearchRequest, request: Request) -> GmailSearchResponse:
+    token = session(request)
+    if not terms(payload.query):
+        raise HTTPException(422, "Enter a meaningful search term.")
+    if payload.as_of > datetime.now(UTC):
+        raise HTTPException(422, "Choose a cutoff no later than now.")
+    sessions = session_service(request)
+    try:
+        result = service(request).search_records(
+            token,
+            "gmail",
+            payload.label,
+            payload.query,
+            payload.as_of,
+            lambda current: sessions.authenticate(current) is not None,
+        )
+    except ConnectorError as exc:
+        LOGGER.warning("provider=gmail evidence_search_failed reason=%s", exc.reason)
+        if exc.reason == "gmail_label_not_found":
+            raise HTTPException(
+                404, "Create or select an exact user-created Gmail label."
+            ) from None
+        if exc.reason in {
+            "connection_required",
+            "connection_changed",
+            "provider_authorization_expired",
+        }:
+            raise HTTPException(409, "Reconnect Gmail and retry the search.") from None
+        if exc.reason == "sync_busy":
+            raise HTTPException(429, "Another connected search is in progress.") from None
+        raise HTTPException(503, "Gmail search is temporarily unavailable.") from None
+    return GmailSearchResponse(
+        as_of=payload.as_of,
+        scanned=result.scanned,
+        skipped=result.skipped,
+        limited=result.limited,
+        hits=[GmailEvidenceHit.model_validate(hit, from_attributes=True) for hit in result.hits],
+    )
 
 
 def service(request: Request) -> ConnectorService:

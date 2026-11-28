@@ -28,8 +28,9 @@ workspace API requests. Open `/login` to sign in or `/app` to enter the workspac
 unauthenticated visitors are directed to sign-in.
 
 The workspace includes optional session-scoped Gmail, Slack and Jira OAuth connection
-pilots. See [G9 connector setup](docs/runbooks/connectors.md). Live messages are
-not yet indexed or used in answers.
+pilots. See [connector setup and G10 Gmail evidence search](docs/runbooks/connectors.md).
+The Gmail pilot can search a selected test label through a fresh transient index;
+live messages are not added to approved decisions or sent to a model.
 
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 503 when the local snapshot is missing, corrupt or incompatible. The local

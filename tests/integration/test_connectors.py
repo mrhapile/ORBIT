@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -6,10 +7,12 @@ import httpx
 import pytest
 
 from continuum.adapters.connectors.gmail import CALLBACK, GmailConnector, GmailSettings
+from continuum.adapters.connectors.gmail_sync import GmailRecordReader
 from continuum.adapters.connectors.jira import CALLBACK as JIRA_CALLBACK
 from continuum.adapters.connectors.jira import JiraConnector, JiraSettings
 from continuum.adapters.connectors.slack import CALLBACK as SLACK_CALLBACK
 from continuum.adapters.connectors.slack import SlackConnector, SlackSettings
+from continuum.application.connected_evidence import ConnectedBatch, ConnectedRecord
 from continuum.application.live_connectors import Grant
 from continuum.bootstrap import create_app
 from continuum.config import Settings
@@ -215,3 +218,88 @@ async def test_parallel_provider_isolation(
         assert (await client.get(jira_root)).json()["account"] == "fixture · Test Jira"
         assert (await client.delete("/api/v1/session")).status_code == 204
         assert (await client.get(ROOT)).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_gmail_search_is_explicit_session_owned_and_disconnect_safe(
+    tmp_path: Path, auth_settings: AuthSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_app(
+        Settings(
+            tmp_path / "snapshot",
+            tmp_path / "web",
+            auth_settings,
+            GmailSettings("client", "secret", ORIGIN + CALLBACK),
+        )
+    )
+    calls: list[str] = []
+
+    def exchange(_adapter: GmailConnector, code: str, verifier: str) -> Grant:
+        return Grant("test-token", 3600, "fixture@example.test")
+
+    def read(
+        _reader: GmailRecordReader, grant: Grant, selection: str, check_active: object
+    ) -> ConnectedBatch:
+        assert grant.access_token == "test-token"
+        calls.append(selection)
+        return ConnectedBatch(
+            (
+                ConnectedRecord(
+                    "one", datetime(2025, 1, 1, tzinfo=UTC), "Release", "Release moved to Monday."
+                ),
+                ConnectedRecord(
+                    "future", datetime(2025, 1, 3, tzinfo=UTC), "Release", "Future release."
+                ),
+            ),
+            2,
+            0,
+            False,
+        )
+
+    monkeypatch.setattr(GmailConnector, "exchange", exchange)
+    monkeypatch.setattr(GmailRecordReader, "read", read)
+    root = ROOT + "/search"
+    payload = {
+        "label": "Continuum Demo",
+        "query": "release",
+        "as_of": "2025-01-02T00:00:00Z",
+        "confirm_read": True,
+    }
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(
+            transport=transport, base_url=ORIGIN, headers={"Origin": ORIGIN}
+        ) as staff,
+        httpx.AsyncClient(
+            transport=transport, base_url=ORIGIN, headers={"Origin": ORIGIN}
+        ) as other,
+    ):
+        assert (await staff.post(root, json=payload)).status_code == 401
+        for user, http in (("staff", staff), ("manager", other)):
+            assert (
+                await http.post(
+                    "/api/v1/session", json={"username": user, "password": "fixture-password"}
+                )
+            ).status_code == 200
+        assert (await staff.post(root, json=payload)).status_code == 409
+        start = await staff.post(ROOT + "/start")
+        state = parse_qs(urlsplit(start.json()["authorization_url"]).query)["state"][0]
+        assert (
+            (await staff.get(CALLBACK, params={"state": state, "code": "fixture"}))
+            .headers["location"]
+            .startswith("/app?connector=connected")
+        )
+        assert (await other.post(root, json=payload)).status_code == 409
+        assert (await staff.post(root, json={**payload, "confirm_read": False})).status_code == 422
+        assert (
+            await staff.post(root, json=payload, headers={"Origin": "https://untrusted.test"})
+        ).status_code == 403
+        assert calls == []
+        result = await staff.post(root, json=payload)
+        assert result.status_code == 200 and result.headers["cache-control"] == "private, no-store"
+        assert [hit["source_id"] for hit in result.json()["hits"]] == ["one"]
+        assert "test-token" not in result.text and "future" not in result.text
+        assert calls == ["Continuum Demo"]
+        assert (await staff.delete(ROOT)).status_code == 204
+        assert (await staff.post(root, json=payload)).status_code == 409
+        assert calls == ["Continuum Demo"]

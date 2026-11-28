@@ -320,6 +320,49 @@ export async function signOut(signal: AbortSignal): Promise<void> {
 
 export type ConnectorStatus = Schemas["ConnectorStatus"];
 export type ConnectorProvider = ConnectorStatus["provider"];
+export type GmailSearchResult = Schemas["GmailSearchResponse"];
+
+export async function searchGmail(
+  body: Schemas["GmailSearchRequest"],
+  signal: AbortSignal,
+): Promise<GmailSearchResult> {
+  const result = await checked(
+    "/connectors/gmail/search",
+    (value): value is GmailSearchResult =>
+      object(value) &&
+      value.provider === "gmail" &&
+      typeof value.as_of === "string" &&
+      typeof value.scanned === "number" &&
+      Number.isInteger(value.scanned) &&
+      value.scanned >= 0 &&
+      value.scanned <= 20 &&
+      typeof value.skipped === "number" &&
+      Number.isInteger(value.skipped) &&
+      value.skipped >= 0 &&
+      value.skipped <= value.scanned &&
+      typeof value.limited === "boolean" &&
+      Array.isArray(value.hits) &&
+      value.hits.length <= 10 &&
+      value.hits.every(
+        (hit) =>
+          object(hit) &&
+          typeof hit.source_id === "string" &&
+          typeof hit.occurred_at === "string" &&
+          Number.isFinite(Date.parse(hit.occurred_at)) &&
+          Date.parse(hit.occurred_at) <= Date.parse(body.as_of) &&
+          typeof hit.title === "string" &&
+          typeof hit.excerpt === "string" &&
+          typeof hit.truncated === "boolean" &&
+          typeof hit.matched_terms === "number" &&
+          Number.isInteger(hit.matched_terms) &&
+          hit.matched_terms > 0,
+      ),
+    jsonPost(body, signal),
+  );
+  if (Date.parse(result.as_of) !== Date.parse(body.as_of))
+    throw new Error("Response context mismatch");
+  return result;
+}
 
 export function connectorStatus(
   provider: ConnectorProvider,

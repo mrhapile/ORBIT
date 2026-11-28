@@ -86,7 +86,8 @@ test("Public landing demos, mobile navigation and authenticated handoff", async 
   await page.getByRole("button", { name: /Conversation/ }).click();
   await page.getByRole("button", { name: "Review note", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Illustrative review note");
-  await expect(page.getByText("OAuth pilot", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("OAuth pilot", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Search pilot", { exact: true })).toBeVisible();
   expect(apiRequests).toEqual([]);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -214,6 +215,61 @@ test("All three connector entries handle disabled configuration, independent dis
   await expect(
     page.getByText("Connections are available only to Staff and Manager accounts."),
   ).toBeVisible();
+});
+
+test("G10 Gmail evidence search requires consent, shows excerpts and clears on disconnect", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await login(page, "staff");
+  await page.route("**/api/v1/connectors/gmail", async (route) => {
+    if (route.request().method() === "DELETE") await route.fulfill({ status: 204 });
+    else
+      await route.fulfill({
+        json: { provider: "gmail", configured: true, account: "fixture@example.test" },
+      });
+  });
+  let requests = 0;
+  await page.route("**/api/v1/connectors/gmail/search", async (route) => {
+    requests++;
+    const body = route.request().postDataJSON();
+    expect(body.label).toBe("Continuum Demo");
+    expect(body.confirm_read).toBe(true);
+    await route.fulfill({
+      json: {
+        provider: "gmail",
+        as_of: body.as_of,
+        scanned: 1,
+        skipped: 0,
+        limited: false,
+        hits: [
+          {
+            source_id: "fixture-1",
+            occurred_at: "2025-05-15T00:00:00Z",
+            title: "Release note",
+            excerpt: "Release postponed for review.",
+            truncated: false,
+            matched_terms: 2,
+          },
+        ],
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  await page.getByLabel("Search question").fill("Why was the release postponed?");
+  await expect(page.getByRole("button", { name: "Sync & search" })).toBeDisabled();
+  expect(requests).toBe(0);
+  await page.getByLabel("I authorize a fresh read of this test label for this search.").check();
+  await page.getByRole("button", { name: "Sync & search" }).click();
+  await expect(page.getByText("Release postponed for review.")).toBeVisible();
+  await expect(page.getByText(/Message ID: fixture-1/)).toBeVisible();
+  await expect(
+    page.getByLabel("I authorize a fresh read of this test label for this search."),
+  ).not.toBeChecked();
+  expect(requests).toBe(1);
+  await page.getByRole("button", { name: "Disconnect Gmail" }).click();
+  await expect(page.getByText("Release postponed for review.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect Gmail" })).toBeVisible();
 });
 
 test("Conversation resolves natural paraphrase and follow-up with verified sources", async ({

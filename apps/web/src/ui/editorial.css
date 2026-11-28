@@ -1117,3 +1117,65 @@ button:not(:disabled):active {
 .connector-note svg {
   flex-shrink: 0;
 }
+.connected-evidence-search {
+  border-top: 1px solid var(--divider);
+  padding-top: 24px;
+  display: grid;
+  gap: 18px;
+}
+.connected-evidence-search h3 {
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 450;
+}
+.connected-search-form {
+  display: grid;
+  gap: 14px;
+}
+.connected-search-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.connected-search-form input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+}
+.connected-search-form .connected-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 400;
+}
+.connected-results {
+  display: grid;
+  gap: 14px;
+}
+.connected-hit {
+  border-top: 1px solid var(--divider);
+  padding-top: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connected-hit h4 {
+  font-size: 18px;
+  margin: 7px 0;
+}
+.connected-hit blockquote {
+  white-space: pre-wrap;
+  border-left: 2px solid var(--primary);
+  padding-left: 12px;
+  margin: 10px 0;
+  font-size: 15px;
+}
+.connected-note {
+  color: var(--muted);
+  font-size: 13px;
+}

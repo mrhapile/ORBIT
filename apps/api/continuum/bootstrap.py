@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from continuum.adapters.connectors.gmail import GmailConnector
+from continuum.adapters.connectors.gmail_sync import GmailRecordReader
 from continuum.adapters.connectors.jira import JiraConnector
 from continuum.adapters.connectors.slack import SlackConnector
 from continuum.adapters.gemini_model import DEFAULT_MODEL, GeminiIntentModel
@@ -17,7 +18,7 @@ from continuum.adapters.persistence.knowledge import SQLiteKnowledgeRepository
 from continuum.adapters.persistence.resolution import SQLiteResolutionRepository
 from continuum.application.conversation import ConversationService
 from continuum.application.knowledge import KnowledgeService
-from continuum.application.live_connectors import ConnectorService, LiveConnector
+from continuum.application.live_connectors import ConnectorService, LiveConnector, RecordReader
 from continuum.application.resolution import ContextResolver
 from continuum.application.sessions import SessionService
 from continuum.config import Settings
@@ -41,11 +42,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.sessions = SessionService(settings.auth) if settings.auth else None
     providers: dict[str, LiveConnector] = {}
+    readers: dict[str, RecordReader] = {}
     if settings.gmail is not None:
         if settings.auth is None:
             raise ValueError("Gmail requires authentication")
         settings.gmail.validate(settings.auth.origins)
         providers["gmail"] = GmailConnector(settings.gmail)
+        readers["gmail"] = GmailRecordReader()
     if settings.slack is not None:
         if settings.auth is None:
             raise ValueError("Slack requires authentication")
@@ -56,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ValueError("Jira requires authentication")
         settings.jira.validate(settings.auth.origins)
         providers["jira"] = JiraConnector(settings.jira)
-    app.state.connectors = ConnectorService(providers)
+    app.state.connectors = ConnectorService(providers, readers=readers)
     app.state.resolver = ContextResolver(SQLiteResolutionRepository(settings.snapshot))
     model = os.environ.get("CONTINUUM_LOCAL_MODEL", "").strip()
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()

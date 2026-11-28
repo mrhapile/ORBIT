@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ListChecks, Mail, MessagesSquare, ShieldCheck } from "lucide-react";
+import { GmailEvidenceSearch } from "./GmailEvidenceSearch";
 import {
   disconnectConnector,
   connectorStatus,
@@ -63,7 +64,7 @@ function ConnectorPanel({
       name: "Gmail",
       icon: Mail,
       description:
-        "Connect a test Gmail account through Google consent. This phase verifies the mailbox identity only; no messages are imported or used in answers yet.",
+        "Connect a test Gmail account through Google consent. Sync and search one test label without adding email to the approved decision ledger.",
     },
     slack: {
       name: "Slack",
@@ -183,6 +184,16 @@ function ConnectorPanel({
         </button>
       )}
       {message && <p role="status">{message}</p>}
+      {provider === "gmail" && status?.account && (
+        <GmailEvidenceSearch
+          key={status.account}
+          onSessionExpired={onSessionExpired}
+          onConnectionExpired={() => {
+            setStatus((previous) => previous && { ...previous, account: null });
+            setMessage("Gmail authorization expired or changed. Reconnect and try again.");
+          }}
+        />
+      )}
       <p className="connector-note">
         <ShieldCheck size={18} aria-hidden="true" /> Connection stays within this session and
         expires automatically. No background synchronization.

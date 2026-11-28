@@ -50,8 +50,9 @@ approval to deploy unrestricted access to arbitrary accounts.
 - Access expires at provider token expiry (at most one hour), session expiry or
   server restart. There is no offline access or refresh token request. This is a
   single-process prototype, not a durable multi-worker credential vault.
-- The Gmail API profile request verifies authorization. No message body, attachment,
-  search, background job, Gemini transfer or organizational evidence mutation occurs.
+- G9 authorization only verifies account identity. G10 adds an explicit transient
+  Gmail search described below; no background job, Gemini transfer or organizational
+  evidence mutation occurs.
 - For a hosted demo, use HTTPS, secure cookies and the exact hosted callback URI;
   add the deployed origin to allowed origins and supply credentials as protected secrets.
   Do not enable raw HTTP access logs containing callback query parameters.
@@ -155,3 +156,58 @@ requires each provider's configuration above. G10 must design durable
 encrypted storage, authorized synchronization, source ownership, revocation and
 deletion, eligibility/provenance, deduplication, and evidence indexing. Emails must
 never automatically become approved decisions or be visible to other local users.
+
+## G10 checkpoint 1 — Gmail evidence retrieval
+
+The live Gmail pilot now supports an explicit **Sync & search** action. This is
+a bounded, fresh-read evidence lookup, not a persistent mailbox export or an
+automatic ingestion into the decision ledger. A transient lexical index is
+constructed for each request and discarded after the response. No content is
+stored on disk, shared between sessions, logged, or sent to Gemini.
+
+### Manual test (dedicated Gmail test account)
+
+1. In Gmail, create a user label named `Continuum Demo`. Send or receive a few
+   fictional messages, for example `Release schedule` with the body `The release
+   was postponed to Thursday because an additional review was requested.` Apply
+   the label to those messages only. Gmail's own UI handles creating test messages;
+   Continuum only requests read access.
+2. Run `make build` and `make api`. Sign in at the configured callback origin,
+   open Connectors and connect Gmail. Under **Search labelled email**, enter the
+   exact label and `Why was the release postponed?`. Leave Received by blank to
+   use the current time, or choose a historical cutoff in your browser's timezone.
+3. Confirm the fresh-read checkbox and select **Sync & search**. Verify the returned
+   message subject, excerpt, source ID, received time, and unapproved-evidence label.
+4. Search with a cutoff before the test message was received: it must not appear.
+   Search an unrelated keyword: no matching evidence should appear. Remove the label
+   from a message, then search again: it must not appear. Try a non-existent or
+   system label: search must fail without reading messages.
+5. Clear results, disconnect or sign out. A different Staff/Manager session must
+   never see the earlier results. External accounts cannot use connectors at all.
+
+### Bounds and limitations
+
+- The server resolves the exact user-created label, reads at most 20 message IDs
+  from the first page, verifies label membership, and skips drafts/spam/trash,
+  deleted, malformed, oversized or non-plaintext records. MIME traversal and
+  message size are capped; attachments are not fetched separately or interpreted.
+- The timestamp is Gmail's `internalDate`. Current label membership is not a
+  reconstruction of historical mailbox membership. The receive-time cutoff is
+  applied to the bounded sample; this is not a complete historical search.
+- Results are at most ten ranked excerpts, with a truncation indicator and exact
+  source IDs; search uses lexical term overlap, not a generated answer. No email is
+  promoted to approved decision evidence. Browser results clear after two minutes,
+  navigation/disconnect or sign-out. Every search requires renewed consent.
+- Six requests/minute per session, two concurrent reads process-wide and a bounded
+  per-read deadline prevent unbounded provider calls. A changed connection or
+  revocation discards a late response. Provider failures return safe codes only.
+- The use of authorized Google information follows the [Google Workspace User Data
+  Policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy),
+  including Limited Use requirements. Public/production usage needs the appropriate
+  provider verification and security review. Do not import real organizational
+  records into this shared demo account.
+
+Next G10 checkpoints: explicitly selected Slack public channels and Jira test
+projects, then a separate connected-evidence conversational experience. Durable
+storage, periodic jobs and retention policies require a reviewed production design;
+they are intentionally not part of this first checkpoint.
