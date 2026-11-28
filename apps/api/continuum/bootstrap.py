@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from continuum.adapters.connectors.gmail import GmailConnector
+from continuum.adapters.connectors.slack import SlackConnector
 from continuum.adapters.gemini_model import DEFAULT_MODEL, GeminiIntentModel
 from continuum.adapters.local_model import LocalIntentModel
 from continuum.adapters.persistence.knowledge import SQLiteKnowledgeRepository
@@ -44,6 +45,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ValueError("Gmail requires authentication")
         settings.gmail.validate(settings.auth.origins)
         providers["gmail"] = GmailConnector(settings.gmail)
+    if settings.slack is not None:
+        if settings.auth is None:
+            raise ValueError("Slack requires authentication")
+        settings.slack.validate(settings.auth.origins)
+        providers["slack"] = SlackConnector(settings.slack)
     app.state.connectors = ConnectorService(providers)
     app.state.resolver = ContextResolver(SQLiteResolutionRepository(settings.snapshot))
     model = os.environ.get("CONTINUUM_LOCAL_MODEL", "").strip()

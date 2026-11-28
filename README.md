@@ -27,9 +27,9 @@ The public landing page (`/`) includes interactive fictional examples, with no
 workspace API requests. Open `/login` to sign in or `/app` to enter the workspace;
 unauthenticated visitors are directed to sign-in.
 
-The workspace includes an optional session-scoped Gmail OAuth connection pilot.
-See [G9 connector setup](docs/runbooks/connectors.md). Gmail messages are not yet
-indexed or used in answers.
+The workspace includes optional session-scoped Gmail and Slack OAuth connection
+pilots. See [G9 connector setup](docs/runbooks/connectors.md). Live messages are
+not yet indexed or used in answers.
 
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 503 when the local snapshot is missing, corrupt or incompatible. The local

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from continuum.adapters.connectors.gmail import GmailSettings
+from continuum.adapters.connectors.slack import SlackSettings
 from continuum.domain.identity import AuthSettings, DemoAccount, Principal
 
 
@@ -15,6 +16,7 @@ class Settings:
     web_dist: Path
     auth: AuthSettings | None = None
     gmail: GmailSettings | None = None
+    slack: SlackSettings | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -33,11 +35,25 @@ class Settings:
                 raise ValueError("Incomplete Gmail OAuth configuration")
             config = GmailSettings(*gmail)
             config.validate(auth.origins)
+        slack = tuple(
+            os.environ.get(key, "").strip()
+            for key in (
+                "CONTINUUM_SLACK_CLIENT_ID",
+                "CONTINUUM_SLACK_REDIRECT_URI",
+            )
+        )
+        slack_config = None
+        if any(slack):
+            if not all(slack) or auth is None:
+                raise ValueError("Incomplete Slack OAuth configuration")
+            slack_config = SlackSettings(*slack)
+            slack_config.validate(auth.origins)
         return cls(
             snapshot=Path(os.environ.get("CONTINUUM_SNAPSHOT", "data/snapshots/continuum.sqlite")),
             web_dist=Path(os.environ.get("CONTINUUM_WEB_DIST", "apps/web/dist")),
             auth=auth,
             gmail=config,
+            slack=slack_config,
         )
 
 

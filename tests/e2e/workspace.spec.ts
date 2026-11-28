@@ -162,7 +162,7 @@ test("Editorial workspace supports quick switch, graph zoom and narrow mobile la
   await page.screenshot({ path: testInfo.outputPath("editorial-mobile.png"), fullPage: true });
 });
 
-test("Gmail connector entry handles disabled configuration, disconnect and external users", async ({
+test("Gmail and Slack entries handle disabled configuration, independent disconnect and external users", async ({
   page,
 }) => {
   await page.goto("/login");
@@ -170,6 +170,7 @@ test("Gmail connector entry handles disabled configuration, disconnect and exter
   await page.getByRole("button", { name: "Connectors", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connectors", exact: true })).toBeVisible();
   await expect(page.getByText("Gmail OAuth is not configured on this server.")).toBeVisible();
+  await expect(page.getByText("Slack OAuth is not configured on this server.")).toBeVisible();
   await page.route("**/api/v1/connectors/gmail", async (route) => {
     if (route.request().method() === "DELETE") await route.fulfill({ status: 204 });
     else
@@ -177,11 +178,23 @@ test("Gmail connector entry handles disabled configuration, disconnect and exter
         json: { provider: "gmail", configured: true, account: "fixture@example.test" },
       });
   });
-  await page.goto("/app?connector=connected#connectors");
+  await page.route("**/api/v1/connectors/slack", async (route) => {
+    if (route.request().method() === "DELETE") await route.fulfill({ status: 204 });
+    else
+      await route.fulfill({
+        json: { provider: "slack", configured: true, account: "demo · Test workspace" },
+      });
+  });
+  await page.goto("/app?connector=connected&provider=slack#connectors");
+  await expect(page.getByText("fixture@example.test")).toBeVisible();
+  await expect(page.getByText("demo · Test workspace")).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect Slack" }).click();
+  await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
   await expect(page.getByText("fixture@example.test")).toBeVisible();
   await page.getByRole("button", { name: "Disconnect Gmail" }).click();
   await expect(page.getByRole("button", { name: "Connect Gmail" })).toBeVisible();
   await page.unroute("**/api/v1/connectors/gmail");
+  await page.unroute("**/api/v1/connectors/slack");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await login(page, "external");
   await page.getByRole("button", { name: "Connectors", exact: true }).click();

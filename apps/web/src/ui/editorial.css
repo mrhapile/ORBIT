@@ -1089,6 +1089,10 @@ button:not(:disabled):active {
   gap: 18px;
   max-width: 760px;
 }
+.connector-list {
+  display: grid;
+  gap: 30px;
+}
 .connector-heading {
   display: flex;
   align-items: center;

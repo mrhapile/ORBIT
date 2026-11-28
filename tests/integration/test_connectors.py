@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -5,11 +6,13 @@ import httpx
 import pytest
 
 from continuum.adapters.connectors.gmail import CALLBACK, GmailConnector, GmailSettings
+from continuum.adapters.connectors.slack import CALLBACK as SLACK_CALLBACK
+from continuum.adapters.connectors.slack import SlackConnector, SlackSettings
 from continuum.application.live_connectors import Grant
 from continuum.bootstrap import create_app
 from continuum.config import Settings
 from continuum.domain.identity import AuthSettings
-from continuum.http.connectors import TRANSACTION_COOKIE
+from continuum.http.connectors import TRANSACTION_COOKIE, transaction_cookie
 from continuum.http.dependencies import SESSION_COOKIE
 
 ORIGIN = "http://127.0.0.1:8000"
@@ -100,6 +103,7 @@ async def test_gmail_oauth_isolation_and_logout(
             "provider": "gmail",
             "configured": True,
             "account": "fixture@example.test",
+            "origin": ORIGIN,
         }
         assert "private-fixture-token" not in status.text
         assert (await other.get(ROOT)).json()["account"] is None
@@ -135,3 +139,61 @@ async def test_disabled_and_external(tmp_path: Path, auth_settings: AuthSettings
         assert (await client.get(ROOT)).status_code == 403
         assert (await client.post(ROOT + "/start")).status_code == 403
         assert (await client.delete(ROOT)).status_code == 403
+
+
+@pytest.mark.anyio
+async def test_slack_parallel_provider_isolation(
+    tmp_path: Path, auth_settings: AuthSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    origin = "http://localhost:8000"
+    both = replace(auth_settings, origins=frozenset({ORIGIN, origin}))
+    app = create_app(
+        Settings(
+            tmp_path / "snapshot",
+            tmp_path / "web",
+            both,
+            GmailSettings("google-client", "secret", origin + CALLBACK),
+            SlackSettings("slack-client", origin + SLACK_CALLBACK),
+        )
+    )
+
+    def gmail_exchange(_adapter: GmailConnector, code: str, verifier: str) -> Grant:
+        return Grant("google-token", 3600, "fixture@example.test")
+
+    def slack_exchange(_adapter: SlackConnector, code: str, verifier: str) -> Grant:
+        return Grant("slack-token", 3600, "fixture · Test workspace")
+
+    monkeypatch.setattr(GmailConnector, "exchange", gmail_exchange)
+    monkeypatch.setattr(SlackConnector, "exchange", slack_exchange)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=origin, headers={"Origin": origin}
+    ) as client:
+        assert (
+            await client.post(
+                "/api/v1/session", json={"username": "staff", "password": "fixture-password"}
+            )
+        ).status_code == 200
+        root = "/api/v1/connectors/slack"
+        assert (await client.get(root)).json()["origin"] == origin
+        assert (await client.post(root + "/start", headers={"Origin": ORIGIN})).status_code == 409
+        google_start = await client.post(ROOT + "/start")
+        slack_start = await client.post(root + "/start")
+        google_state = parse_qs(urlsplit(google_start.json()["authorization_url"]).query)["state"][
+            0
+        ]
+        slack_state = parse_qs(urlsplit(slack_start.json()["authorization_url"]).query)["state"][0]
+        assert client.cookies.get(transaction_cookie("slack"), path=SLACK_CALLBACK)
+        assert client.cookies.get(transaction_cookie("gmail"), path=CALLBACK)
+        assert (
+            await client.get(SLACK_CALLBACK, params={"state": slack_state, "code": "fixture"})
+        ).headers["location"] == "/app?connector=connected&provider=slack#connectors"
+        assert (
+            await client.get(CALLBACK, params={"state": google_state, "code": "fixture"})
+        ).headers["location"] == "/app?connector=connected#connectors"
+        assert (await client.get(ROOT)).json()["account"] == "fixture@example.test"
+        assert (await client.get(root)).json()["account"] == "fixture · Test workspace"
+        assert (await client.delete(root)).status_code == 204
+        assert (await client.get(root)).json()["account"] is None
+        assert (await client.get(ROOT)).json()["account"] == "fixture@example.test"
+        assert (await client.delete("/api/v1/session")).status_code == 204
+        assert (await client.get(ROOT)).status_code == 401

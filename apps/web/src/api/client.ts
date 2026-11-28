@@ -319,30 +319,42 @@ export async function signOut(signal: AbortSignal): Promise<void> {
 }
 
 export type ConnectorStatus = Schemas["ConnectorStatus"];
+export type ConnectorProvider = ConnectorStatus["provider"];
 
-export function gmailStatus(signal: AbortSignal): Promise<ConnectorStatus> {
+export function connectorStatus(
+  provider: ConnectorProvider,
+  signal: AbortSignal,
+): Promise<ConnectorStatus> {
   return checked(
-    "/connectors/gmail",
+    `/connectors/${provider}`,
     (value): value is ConnectorStatus =>
       object(value) &&
-      value.provider === "gmail" &&
+      value.provider === provider &&
       typeof value.configured === "boolean" &&
-      (value.account === null || typeof value.account === "string"),
+      (value.account === null || typeof value.account === "string") &&
+      (value.origin == null || typeof value.origin === "string"),
     { signal },
   );
 }
 
-export async function startGmail(signal: AbortSignal): Promise<string> {
+export async function startConnector(
+  provider: ConnectorProvider,
+  signal: AbortSignal,
+): Promise<string> {
   const result = await checked(
-    "/connectors/gmail/start",
+    `/connectors/${provider}/start`,
     (value): value is Schemas["AuthorizationStart"] =>
       object(value) && typeof value.authorization_url === "string",
     { method: "POST", signal },
   );
   const url = new URL(result.authorization_url);
+  const expected =
+    provider === "gmail"
+      ? new URL("https://accounts.google.com/o/oauth2/v2/auth")
+      : new URL("https://slack.com/oauth/v2/authorize");
   if (
-    url.origin !== "https://accounts.google.com" ||
-    url.pathname !== "/o/oauth2/v2/auth" ||
+    url.origin !== expected.origin ||
+    url.pathname !== expected.pathname ||
     url.username ||
     url.password
   ) {
@@ -351,8 +363,11 @@ export async function startGmail(signal: AbortSignal): Promise<string> {
   return url.href;
 }
 
-export async function disconnectGmail(signal: AbortSignal): Promise<void> {
-  await response("/connectors/gmail", { method: "DELETE", signal });
+export async function disconnectConnector(
+  provider: ConnectorProvider,
+  signal: AbortSignal,
+): Promise<void> {
+  await response(`/connectors/${provider}`, { method: "DELETE", signal });
 }
 
 export async function getProjects(asOf: string, signal: AbortSignal): Promise<Project[]> {

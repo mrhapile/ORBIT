@@ -38,7 +38,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/connectors/gmail": {
+    "/api/v1/connectors/{provider}": {
         parameters: {
             query?: never;
             header?: never;
@@ -46,17 +46,17 @@ export interface paths {
             cookie?: never;
         };
         /** Status */
-        get: operations["status_api_v1_connectors_gmail_get"];
+        get: operations["status_api_v1_connectors__provider__get"];
         put?: never;
         post?: never;
         /** Disconnect */
-        delete: operations["disconnect_api_v1_connectors_gmail_delete"];
+        delete: operations["disconnect_api_v1_connectors__provider__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/connectors/gmail/start": {
+    "/api/v1/connectors/{provider}/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -66,7 +66,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Start */
-        post: operations["start_api_v1_connectors_gmail_start_post"];
+        post: operations["start_api_v1_connectors__provider__start_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -274,12 +274,13 @@ export interface components {
             account?: string | null;
             /** Configured */
             configured: boolean;
+            /** Origin */
+            origin?: string | null;
             /**
              * Provider
-             * @default gmail
-             * @constant
+             * @enum {string}
              */
-            provider: "gmail";
+            provider: "gmail" | "slack";
         };
         /** ConversationAnswer */
         ConversationAnswer: {
@@ -613,11 +614,13 @@ export interface operations {
             };
         };
     };
-    status_api_v1_connectors_gmail_get: {
+    status_api_v1_connectors__provider__get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                provider: "gmail" | "slack";
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -631,13 +634,24 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorStatus"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
-    disconnect_api_v1_connectors_gmail_delete: {
+    disconnect_api_v1_connectors__provider__delete: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                provider: "gmail" | "slack";
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -649,13 +663,24 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
-    start_api_v1_connectors_gmail_start_post: {
+    start_api_v1_connectors__provider__start_post: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                provider: "gmail" | "slack";
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -667,6 +692,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorizationStart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

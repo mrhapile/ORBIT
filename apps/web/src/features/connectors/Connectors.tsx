@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Mail, ShieldCheck } from "lucide-react";
+import { Mail, MessagesSquare, ShieldCheck } from "lucide-react";
 import {
-  disconnectGmail,
-  gmailStatus,
-  startGmail,
+  disconnectConnector,
+  connectorStatus,
+  startConnector,
   errorMessage,
   isUnauthorized,
   type ConnectorStatus,
+  type ConnectorProvider,
   type ViewerRole,
 } from "../../api/client";
 
@@ -17,25 +18,59 @@ export function Connectors({
   role: ViewerRole;
   onSessionExpired: () => void;
 }) {
+  const [callback] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    return { result: query.get("connector"), provider: query.get("provider") ?? "gmail" };
+  });
+  useEffect(() => {
+    if (callback.result) window.history.replaceState(null, "", "/app#connectors");
+  }, [callback]);
+  if (role === "External")
+    return (
+      <section className="question-card">
+        <p>Connections are available only to Staff and Manager accounts.</p>
+      </section>
+    );
+  return (
+    <div className="connector-list">
+      {(["gmail", "slack"] as const).map((provider) => (
+        <ConnectorPanel
+          key={provider}
+          provider={provider}
+          callbackResult={callback.provider === provider ? callback.result : null}
+          onSessionExpired={onSessionExpired}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ConnectorPanel({
+  provider,
+  callbackResult,
+  onSessionExpired,
+}: {
+  provider: ConnectorProvider;
+  callbackResult: string | null;
+  onSessionExpired: () => void;
+}) {
+  const name = provider === "gmail" ? "Gmail" : "Slack";
+  const Icon = provider === "gmail" ? Mail : MessagesSquare;
   const [status, setStatus] = useState<ConnectorStatus | null>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    callbackResult === "connected"
+      ? `${name} returned from authorization. See connection status above.`
+      : callbackResult === "failed"
+        ? "Authorization was not completed. You can try again."
+        : "",
+  );
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => {
-    const result = new URLSearchParams(window.location.search).get("connector");
-    if (result) {
-      setMessage(
-        result === "connected"
-          ? "Google returned from authorization. See connection status above."
-          : "Authorization was not completed. You can try again.",
-      );
-      window.history.replaceState(null, "", "/app#connectors");
-    }
-    if (role === "External") return;
     const controller = new AbortController();
     pending.current = controller;
-    gmailStatus(controller.signal)
+    connectorStatus(provider, controller.signal)
       .then((value) => {
         if (!controller.signal.aborted) setStatus(value);
       })
@@ -47,7 +82,7 @@ export function Connectors({
     return () => {
       pending.current?.abort();
     };
-  }, [role, onSessionExpired, attempt]);
+  }, [provider, onSessionExpired, attempt]);
 
   async function act(connect: boolean) {
     if (busy) return;
@@ -58,14 +93,14 @@ export function Connectors({
     setMessage("");
     try {
       if (connect) {
-        const url = await startGmail(controller.signal);
+        const url = await startConnector(provider, controller.signal);
         if (!controller.signal.aborted) window.location.assign(url);
       } else {
-        await disconnectGmail(controller.signal);
+        await disconnectConnector(provider, controller.signal);
         if (!controller.signal.aborted) {
           setStatus((previous) => previous && { ...previous, account: null });
           setMessage(
-            "Disconnected from this workspace session. Manage Google account grants separately.",
+            `Disconnected from this workspace session. Manage ${name} account grants separately.`,
           );
         }
       }
@@ -79,24 +114,20 @@ export function Connectors({
     }
   }
 
-  if (role === "External")
-    return (
-      <section className="question-card">
-        <p>Connections are available only to Staff and Manager accounts.</p>
-      </section>
-    );
+  const wrongOrigin = Boolean(status?.origin && status.origin !== window.location.origin);
   return (
-    <section className="question-card connector-panel" aria-label="Gmail connection">
+    <section className="question-card connector-panel" aria-label={`${name} connection`}>
       <div className="connector-heading">
-        <Mail size={30} aria-hidden="true" />
+        <Icon size={30} aria-hidden="true" />
         <div>
-          <h2>Gmail</h2>
+          <h2>{name}</h2>
           <p>Read-only authorization</p>
         </div>
       </div>
       <p>
-        Connect a test Gmail account through Google consent. This phase verifies the mailbox
-        identity only; no messages are imported or used in answers yet.
+        {provider === "gmail"
+          ? "Connect a test Gmail account through Google consent. This phase verifies the mailbox identity only; no messages are imported or used in answers yet."
+          : "Authorize read-only access to public channels in your test Slack workspace. This phase verifies your workspace identity only; no messages are imported or used in answers yet."}
       </p>
       {status?.account ? (
         <p className="connector-account">
@@ -107,18 +138,21 @@ export function Connectors({
           {status
             ? status.configured
               ? "Not connected"
-              : "Gmail OAuth is not configured on this server."
+              : `${name} OAuth is not configured on this server.`
             : "Checking configuration…"}
         </p>
+      )}
+      {wrongOrigin && (
+        <p role="status">Open Continuum at {status?.origin} to establish this connection.</p>
       )}
       {status?.configured && (
         <button
           className="button button-primary"
           type="button"
-          disabled={busy}
+          disabled={busy || (wrongOrigin && !status.account)}
           onClick={() => void act(!status.account)}
         >
-          {busy ? "Please wait…" : status.account ? "Disconnect Gmail" : "Connect Gmail"}
+          {busy ? "Please wait…" : status.account ? `Disconnect ${name}` : `Connect ${name}`}
         </button>
       )}
       {!status && message && (
