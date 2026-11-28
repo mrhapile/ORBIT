@@ -18,8 +18,21 @@ http://127.0.0.1:5173. The development frontend proxies API requests to port
 8000. After `make build`, the API also serves the packaged frontend at
 http://127.0.0.1:8000.
 
-The initial foundation provides `/api/v1/live` and `/api/v1/ready`.
-Readiness intentionally returns 503 until snapshot ingestion is implemented.
+The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
+503 when the local snapshot is missing, corrupt or incompatible.
+
+## Import the participant workbook (G1)
+
+The workbook is intentionally excluded from version control. Supply its path:
+
+```sh
+make ingest WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
+```
+
+The offline importer validates the workbook, builds an immutable SQLite snapshot
+at `data/snapshots/continuum.sqlite`, and prints its SHA-256, source counts,
+decision version count and relationship count. Failed imports retain the last
+valid snapshot. See [ingestion runbook](docs/runbooks/ingestion.md).
 
 ## Repository
 

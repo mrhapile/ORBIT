@@ -21,8 +21,26 @@ Dependencies flow from HTTP to application to domain. Adapters implement applica
 
 ## Current checkpoint
 
-G0 foundation only. The API liveness endpoint is operational; readiness returns 503 until G1 implements snapshot validation. Authentication, ingestion, resolution, evidence and product screens are upcoming checkpoints. No restricted records are served by this foundation.
+G1 provides offline workbook ingestion, a normalized SQLite snapshot, decision
+versions, evidence graph edges, policy rows and read-only readiness checks.
+Authentication, authorized resolution, evidence endpoints and product screens
+are upcoming checkpoints. The public health routes expose only service status.
 
 ## Source contract
 
 The official participant workbook is supplied separately. Stable IDs join records, timestamps are IST, and visibility is enforced per evidence record. Approved document timestamps represent effective time for the benchmark. Preserve source values and document this assumption. See the development roadmap for the full workbook schema, policy and test cases.
+
+## Connector and snapshot boundary
+
+`application.ports.SourceConnector` consumes a local source and returns a
+canonical `SourceBatch` with source hash, sheet/row provenance and source fields.
+The Excel adapter implements that contract. The registry chooses the adapter.
+Future source integrations must normalize records to the same contract before
+passing them to ingestion; the resolver and persistence do not read Excel.
+
+`application.ingestion` validates required fields, cross-project joins,
+visibility, time and supersession; it derives the ledger and graph edges.
+`adapters.persistence.snapshot` writes a temporary database using the versioned
+SQL migration, verifies integrity and atomically replaces the destination.
+The runtime uses read-only connections. Practice queries are validated during
+import and deliberately excluded from the runtime evidence tables.

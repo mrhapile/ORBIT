@@ -1,4 +1,6 @@
-.PHONY: bootstrap check test build api web
+.PHONY: bootstrap check test build api web ingest
+
+WORKBOOK ?= data/raw/PS01_Missing_Context.xlsx
 
 bootstrap:
 	python3 -m venv .venv
@@ -22,3 +24,6 @@ api:
 
 web:
 	npm run dev
+
+ingest:
+	.venv/bin/python tools/ingest/main.py "$(WORKBOOK)"
