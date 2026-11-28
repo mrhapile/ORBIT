@@ -9,6 +9,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from continuum.application.conversation import (
+    ConversationAnswer,
+    ConversationContext,
+    ConversationService,
+)
 from continuum.application.knowledge import (
     DecisionCatalog,
     GraphView,
@@ -35,6 +40,19 @@ class QueryRequest(BaseModel):
     as_of: str = Field(min_length=1, max_length=64)
     project_id: str | None = Field(default=None, min_length=1, max_length=200)
     topic: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=2000)
+    as_of: str = Field(min_length=1, max_length=64)
+    project_id: str = Field(min_length=1, max_length=200)
+    context: ConversationContext | None = None
+    allow_cloud_model: bool = False
+
+
+class ChatCapabilities(BaseModel):
+    gemini_available: bool
 
 
 @contextmanager
@@ -67,6 +85,26 @@ def query(payload: QueryRequest, request: Request, viewer: Viewer) -> DecisionAn
             DecisionQuery(payload.question, payload.as_of, payload.project_id, payload.topic),
             viewer.role,
         )
+
+
+@router.post("/chat", response_model=ConversationAnswer)
+def chat(payload: ChatRequest, request: Request, viewer: Viewer) -> ConversationAnswer:
+    service: ConversationService = request.app.state.conversation
+    with safe_read(request):
+        return service.ask(
+            DecisionQuery(payload.question, payload.as_of, payload.project_id),
+            viewer.role,
+            payload.context,
+            payload.allow_cloud_model,
+        )
+
+
+@router.get("/chat/capabilities", response_model=ChatCapabilities)
+def chat_capabilities(request: Request, viewer: Viewer) -> ChatCapabilities:
+    service: ConversationService = request.app.state.conversation
+    return ChatCapabilities(
+        gemini_available=service.gemini is not None and viewer.role != "External"
+    )
 
 
 @router.get("/projects", response_model=ProjectView)

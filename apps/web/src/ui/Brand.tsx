@@ -4,20 +4,19 @@ export function Brand({ inverse = false }: { inverse?: boolean }) {
       <span className="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 36 36" fill="none">
           <path
-            d="M18 3.5 31.5 11v14L18 32.5 4.5 25V11L18 3.5Z"
+            d="M30.5 13C27.5 6.8 20.5 3.7 14 6.2 7.3 8.8 4 16.4 6.7 23c2.6 6.7 10.4 10 17 7.3 3-1.2 5.3-3.4 6.8-6.3"
             stroke="currentColor"
-            strokeWidth="1.7"
+            strokeWidth="3.1"
+            strokeLinecap="round"
           />
           <path
-            d="M11.5 14.3 18 10.6l6.5 3.7v7.4L18 25.4l-6.5-3.7v-7.4Z"
+            d="M12.5 20.3c.5-4.5 4.9-7.7 9.3-7.1 3.9.6 6.4 4.2 5.4 7.6"
             stroke="currentColor"
-            strokeWidth="1.7"
+            strokeWidth="2.2"
+            strokeLinecap="round"
           />
-          <path
-            d="M18 3.5v7.1m13.5.4-7 3.3m7 10.7-7-3.3M18 32.5v-7.1M4.5 25l7-3.3M4.5 11l7 3.3"
-            stroke="currentColor"
-            strokeWidth="1.7"
-          />
+          <circle cx="12.5" cy="20.3" r="2.6" fill="currentColor" />
+          <circle cx="30.5" cy="13" r="2.2" fill="currentColor" />
         </svg>
       </span>
       <span>

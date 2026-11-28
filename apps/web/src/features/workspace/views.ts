@@ -1,4 +1,4 @@
-import { Clock3, LibraryBig, MessageSquare, Network } from "lucide-react";
+import { Clock3, LibraryBig, MessageSquare, MessagesSquare, Network } from "lucide-react";
 
 export const workspaceViews = [
   {
@@ -6,6 +6,12 @@ export const workspaceViews = [
     label: "Ask Continuum",
     description: "Find the approved decision, why it changed, and the evidence behind it.",
     icon: MessageSquare,
+  },
+  {
+    id: "chat",
+    label: "Conversation",
+    description: "Ask in everyday language and explore the evidence with follow-up questions.",
+    icon: MessagesSquare,
   },
   {
     id: "decisions",

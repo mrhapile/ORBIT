@@ -1,5 +1,6 @@
 """Application composition root."""
 
+import os
 import threading
 
 from fastapi import FastAPI, Request
@@ -7,8 +8,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from continuum.adapters.gemini_model import DEFAULT_MODEL, GeminiIntentModel
+from continuum.adapters.local_model import LocalIntentModel
 from continuum.adapters.persistence.knowledge import SQLiteKnowledgeRepository
 from continuum.adapters.persistence.resolution import SQLiteResolutionRepository
+from continuum.application.conversation import ConversationService
 from continuum.application.knowledge import KnowledgeService
 from continuum.application.resolution import ContextResolver
 from continuum.application.sessions import SessionService
@@ -32,6 +36,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.sessions = SessionService(settings.auth) if settings.auth else None
     app.state.resolver = ContextResolver(SQLiteResolutionRepository(settings.snapshot))
+    model = os.environ.get("CONTINUUM_LOCAL_MODEL", "").strip()
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    gemini_model = os.environ.get("CONTINUUM_GEMINI_MODEL", DEFAULT_MODEL).strip()
+    app.state.conversation = ConversationService(
+        app.state.resolver,
+        LocalIntentModel(model) if model else None,
+        GeminiIntentModel(gemini_key, gemini_model) if gemini_key else None,
+    )
     app.state.knowledge = KnowledgeService(SQLiteKnowledgeRepository(settings.snapshot))
     app.state.read_slots = threading.BoundedSemaphore(8)
     app.add_middleware(ApiBoundaryMiddleware)

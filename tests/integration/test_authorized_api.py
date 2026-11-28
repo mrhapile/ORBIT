@@ -113,6 +113,108 @@ async def query(
     )
 
 
+@pytest.mark.anyio
+async def test_conversation_grounded_followups_and_context_isolation(app: FastAPI) -> None:
+    async with client(app) as http:
+        request = {"question": "When are we shipping?", "project_id": "P001", "as_of": NOW}
+        assert (await http.post(ROOT + "/chat", json=request)).status_code == 401
+        await login(http)
+        first = await http.post(ROOT + "/chat", json=request)
+        assert first.status_code == 200
+        result = first.json()
+        assert result["answer"]["value"] == "Tuesday 10:00" and "Tuesday 10:00" in result["reply"]
+        follow = await http.post(
+            ROOT + "/chat",
+            json={
+                **request,
+                "question": "What was the original plan?",
+                "context": result["context"],
+            },
+        )
+        assert "Friday 18:00" in follow.json()["reply"]
+        stale = await http.post(
+            ROOT + "/chat",
+            json={
+                **request,
+                "question": "What was it before?",
+                "as_of": "2026-08-06 12:00:00",
+                "context": result["context"],
+            },
+        )
+        assert stale.json()["context"] is None and "Tuesday 10:00" not in stale.text
+        denied = await http.post(
+            ROOT + "/chat", json={**request, "project_id": "P002", "context": result["context"]}
+        )
+        assert (
+            denied.json()["answer"]["status"] == "unavailable" and denied.json()["context"] is None
+        )
+        assert "Monday 09:00" not in denied.text
+
+
+@pytest.mark.anyio
+async def test_model_is_only_a_topic_router_and_cannot_override_auth(app: FastAPI) -> None:
+    from continuum.application.conversation import ConversationService
+
+    class Model:
+        calls = 0
+
+        def topic(self, question: str) -> str | None:
+            self.calls += 1
+            return "release window"
+
+    model = Model()
+    app.state.conversation = ConversationService(app.state.resolver, model)
+    async with client(app) as http:
+        await login(http)
+        request = {"question": "What is our go-live timing?", "project_id": "P001", "as_of": NOW}
+        answer = (await http.post(ROOT + "/chat", json=request)).json()
+        assert answer["mode"] == "local_model" and answer["answer"]["value"] == "Tuesday 10:00"
+        assert model.calls == 1
+        denied = (await http.post(ROOT + "/chat", json={**request, "project_id": "P002"})).json()
+        assert denied["answer"]["status"] == "unavailable" and model.calls == 1
+
+
+@pytest.mark.anyio
+async def test_gemini_requires_per_question_opt_in_and_authorized_project(app: FastAPI) -> None:
+    from continuum.application.conversation import ConversationService
+
+    class Model:
+        calls = 0
+
+        def topic(self, question: str) -> str | None:
+            self.calls += 1
+            return "release window"
+
+    model = Model()
+    app.state.conversation = ConversationService(app.state.resolver, gemini=model)
+    async with client(app) as http:
+        await login(http)
+        request = {"question": "What is our go-live timing?", "project_id": "P001", "as_of": NOW}
+        assert (await http.get(ROOT + "/chat/capabilities")).json() == {"gemini_available": True}
+        no_consent = (await http.post(ROOT + "/chat", json=request)).json()
+        assert no_consent["answer"]["status"] == "insufficient_evidence" and model.calls == 0
+        consent = (
+            await http.post(ROOT + "/chat", json={**request, "allow_cloud_model": True})
+        ).json()
+        assert (
+            consent["mode"] == "gemini_model"
+            and consent["answer"]["value"] == "Tuesday 10:00"
+            and model.calls == 1
+        )
+        denied = (
+            await http.post(
+                ROOT + "/chat", json={**request, "project_id": "P002", "allow_cloud_model": True}
+            )
+        ).json()
+        assert denied["answer"]["status"] == "unavailable" and model.calls == 1
+        await login(http, "external")
+        assert (await http.get(ROOT + "/chat/capabilities")).json() == {"gemini_available": False}
+        denied = (
+            await http.post(ROOT + "/chat", json={**request, "allow_cloud_model": True})
+        ).json()
+        assert denied["answer"]["status"] == "unavailable" and model.calls == 1
+
+
 def params(project: str = "P001", cutoff: str = NOW) -> dict[str, str]:
     return {"project_id": project, "as_of": cutoff}
 

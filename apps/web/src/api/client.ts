@@ -7,6 +7,9 @@ export type Project = Schemas["Project"];
 export type DecisionAnswer = Schemas["DecisionAnswer"];
 export type Citation = Schemas["Citation"];
 export type QueryRequest = Schemas["QueryRequest"];
+export type ChatRequest = Schemas["ChatRequest"];
+export type ConversationAnswer = Schemas["ConversationAnswer"];
+export type ConversationContext = NonNullable<ChatRequest["context"]>;
 export type SourceView = Schemas["SourceView"];
 export type DecisionCatalog = Schemas["DecisionCatalog"];
 export type DecisionSummary = Schemas["DecisionSummary"];
@@ -338,6 +341,53 @@ export async function ask(question: QueryRequest, signal: AbortSignal): Promise<
     throw new Error("Response context mismatch");
   }
   return result;
+}
+
+export async function chat(
+  question: ChatRequest,
+  signal: AbortSignal,
+): Promise<ConversationAnswer> {
+  const result = await checked(
+    "/chat",
+    (value): value is ConversationAnswer => {
+      if (
+        !object(value) ||
+        !isAnswer(value.answer) ||
+        typeof value.reply !== "string" ||
+        !["verified", "local_model", "gemini_model", "fallback"].includes(String(value.mode))
+      )
+        return false;
+      const context = value.context;
+      return (
+        context == null ||
+        (object(context) &&
+          ["project_id", "topic", "as_of", "snapshot_id"].every(
+            (key) => typeof context[key] === "string",
+          ) &&
+          context.project_id === value.answer.project_id &&
+          context.topic === value.answer.topic &&
+          context.snapshot_id === value.answer.snapshot_id &&
+          context.as_of === value.answer.as_of)
+      );
+    },
+    jsonPost(question, signal),
+  );
+  if (
+    Date.parse(result.answer.as_of) !== Date.parse(question.as_of) ||
+    (result.answer.project_id && result.answer.project_id !== question.project_id)
+  )
+    throw new Error("Response context mismatch");
+  return result;
+}
+
+export async function chatCapabilities(signal: AbortSignal): Promise<boolean> {
+  const result = await checked(
+    "/chat/capabilities",
+    (value): value is Schemas["ChatCapabilities"] =>
+      object(value) && typeof value.gemini_available === "boolean",
+    { signal },
+  );
+  return result.gemini_available;
 }
 
 export async function getSource(

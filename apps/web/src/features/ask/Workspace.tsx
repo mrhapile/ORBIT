@@ -1,4 +1,4 @@
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, Search, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ask,
@@ -23,8 +23,10 @@ import { Sidebar } from "./Sidebar";
 import { DecisionExplorer } from "../decisions/DecisionExplorer";
 import { TimeMachine } from "../timeline/TimeMachine";
 import { KnowledgeGraph } from "../graph/KnowledgeGraph";
+import { Conversation } from "../conversation/Conversation";
 import { ContextControls } from "../workspace/ContextControls";
 import { Navigation } from "../workspace/Navigation";
+import { QuickSwitch } from "../workspace/QuickSwitch";
 import { readWorkspaceView, workspaceViews, type WorkspaceView } from "../workspace/views";
 
 type ProjectsState =
@@ -52,6 +54,7 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
   const [reloadProjects, setReloadProjects] = useState(0);
   const [view, setView] = useState(readWorkspaceView);
   const [topic, setTopic] = useState<string | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
   const viewRef = useRef(view);
   const previewContext = useRef<EvidenceContext | null>(null);
   const queryRequest = useRef<AbortController | null>(null);
@@ -66,6 +69,18 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
     previewContext.current = null;
     setPreview(null);
   }, []);
+
+  useEffect(() => {
+    function onShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        clearPreview();
+        setQuickOpen(true);
+      }
+    }
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, [clearPreview]);
 
   const invalidateAnswer = useCallback(() => {
     queryRequest.current?.abort();
@@ -284,6 +299,19 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
           <div className="workspace-role">
             <ShieldCheck size={16} aria-hidden="true" /> {session.role} access
           </div>
+          <button
+            type="button"
+            className="quick-switch-trigger"
+            aria-label="Quick switch"
+            onClick={() => {
+              clearPreview();
+              setQuickOpen(true);
+            }}
+          >
+            <Search size={15} aria-hidden="true" />
+            <span>Jump to</span>
+            <kbd className="shortcut">⌘ K</kbd>
+          </button>
           <button type="button" className="mobile-sign-out text-button" onClick={onSignOut}>
             Sign out
           </button>
@@ -350,6 +378,15 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
                     key={`${view}:${selectedProject.project_id}:${asOf}`}
                     className="explorer-content"
                   >
+                    {view === "chat" && (
+                      <Conversation
+                        project={selectedProject}
+                        asOf={asOf}
+                        onSessionExpired={onSessionExpired}
+                        openEvidence={openEvidence}
+                        clearPreview={clearPreview}
+                      />
+                    )}
                     {view === "decisions" && (
                       <DecisionExplorer
                         project={selectedProject}
@@ -407,6 +444,14 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
           onRetry={() => {
             if (previewContext.current) void openEvidence(preview.citation, previewContext.current);
           }}
+        />
+      )}
+      {quickOpen && (
+        <QuickSwitch
+          projects={projects}
+          onNavigate={navigate}
+          onProject={changeProject}
+          onClose={() => setQuickOpen(false)}
         />
       )}
     </div>

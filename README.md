@@ -165,6 +165,18 @@ or incomplete coverage. For setup, full regression commands and latency scope,
 see the [evaluation runbook](docs/runbooks/evaluation.md) and
 [G6 evaluation report](docs/Continuum_G6_Evaluation_Report.md).
 
+## Conversational workspace (expansion phase)
+
+Open **Conversation** in the workspace, choose a project and as-of time,
+ask a decision question, then ask a follow-up such as "What was the original
+plan?" or "Why did it change?". Responses and citations come from the
+permission-aware deterministic resolver. Gemini can classify unfamiliar
+phrasing when a server-side key is configured and the user explicitly opts
+in for that question. Local Ollama remains optional; no model is necessary
+for offline mode.
+See the [conversation runbook](docs/runbooks/conversation.md) for the
+configuration, constraints and next connector/retrieval milestones.
+
 ## Repository
 
 - `apps/api`: FastAPI, application services, domain and adapters.

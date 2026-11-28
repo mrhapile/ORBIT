@@ -101,3 +101,17 @@ The compiled browser client and local font assets are served by FastAPI
 from the same origin. Vite proxies API paths during development. Browser
 integration tests exercise the production build with a synthetic data
 snapshot; a local mode also exercises the official workbook.
+
+## Conversational extension
+
+`application.conversation` uses the existing resolver as the authority for
+all decision statements. Its optional `IntentModel` port is implemented by
+the loopback-only `adapters.local_model.LocalIntentModel` adapter or the
+optional HTTPS `adapters.gemini_model.GeminiIntentModel` adapter. Gemini
+requires an explicit per-question opt-in, sees only typed question text and
+the topic schema, and is bounded by a process-local request budget. Model output
+is restricted to reviewed topic labels and is never inserted into an answer
+as fact. The authenticated `/chat` endpoint re-resolves every turn, accepting
+only a bounded context hint. `features/conversation` owns ephemeral chat
+history and reuses shared project/time context and evidence preview. See the
+[conversation runbook](runbooks/conversation.md).

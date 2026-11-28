@@ -16,6 +16,8 @@ STATIC_ROUTES = frozenset(
         "/api/v1/ready",
         "/api/v1/session",
         "/api/v1/query",
+        "/api/v1/chat",
+        "/api/v1/chat/capabilities",
         "/api/v1/projects",
         "/api/v1/decisions",
         "/api/v1/history",

@@ -51,6 +51,49 @@ async function ask(page: Page, question: string) {
   await page.getByRole("button", { name: "Ask Continuum", exact: true }).click();
 }
 
+test("Conversation resolves natural paraphrase and follow-up with verified sources", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  await page.getByLabel("Your message").fill("When are we shipping?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(/The approved release window is Tuesday 10:00/)).toBeVisible();
+  await page.getByLabel("Your message").fill("What was the original plan?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(/The previous approved value was Friday 18:00/)).toBeVisible();
+  await page.getByRole("button", { name: "Open source D002", exact: true }).last().click();
+  await expect(page.locator("blockquote")).toContainText("Friday 18:00");
+  await page.getByRole("button", { name: "Close source preview" }).click();
+  await setDate(page, "2026-08-06T12:00:00");
+  await expect(page.getByText(/The approved release window is Tuesday 10:00/)).toHaveCount(0);
+});
+
+test("Gemini consent is explicit and resets after each message", async ({ page }) => {
+  await page.goto("/");
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  await page.route("**/api/v1/chat/capabilities", (route) =>
+    route.fulfill({ json: { gemini_available: true } }),
+  );
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  const consent = page.getByRole("checkbox", { name: /Use Gemini for this question/ });
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await page.getByLabel("Your message").fill("When are we shipping?");
+  const request = page.waitForRequest(
+    (req) => req.url().endsWith("/api/v1/chat") && req.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  expect((await request).postDataJSON().allow_cloud_model).toBe(true);
+  await expect(page.getByText(/The approved release window is Tuesday 10:00/)).toBeVisible();
+  await expect(consent).not.toBeChecked();
+});
+
 test("G5 catalog and Time Machine reconstruct an earlier approved revision", async ({
   page,
 }, testInfo) => {

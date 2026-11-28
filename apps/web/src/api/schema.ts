@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chat */
+        post: operations["chat_api_v1_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chat Capabilities */
+        get: operations["chat_capabilities_api_v1_chat_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/decisions": {
         parameters: {
             query?: never;
@@ -163,6 +197,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ChatCapabilities */
+        ChatCapabilities: {
+            /** Gemini Available */
+            gemini_available: boolean;
+        };
+        /** ChatRequest */
+        ChatRequest: {
+            /**
+             * Allow Cloud Model
+             * @default false
+             */
+            allow_cloud_model: boolean;
+            /** As Of */
+            as_of: string;
+            context?: components["schemas"]["ConversationContext-Input"] | null;
+            /** Project Id */
+            project_id: string;
+            /** Question */
+            question: string;
+        };
         /** Citation */
         Citation: {
             /** Relationship */
@@ -173,6 +227,40 @@ export interface components {
             source_type: string;
             /** Timestamp */
             timestamp: string;
+        };
+        /** ConversationAnswer */
+        ConversationAnswer: {
+            answer: components["schemas"]["DecisionAnswer"];
+            context: components["schemas"]["ConversationContext-Output"] | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "verified" | "local_model" | "gemini_model" | "fallback";
+            /** Reply */
+            reply: string;
+        };
+        /** ConversationContext */
+        "ConversationContext-Input": {
+            /** As Of */
+            as_of: string;
+            /** Project Id */
+            project_id: string;
+            /** Snapshot Id */
+            snapshot_id: string;
+            /** Topic */
+            topic: string;
+        };
+        /** ConversationContext */
+        "ConversationContext-Output": {
+            /** As Of */
+            as_of: string;
+            /** Project Id */
+            project_id: string;
+            /** Snapshot Id */
+            snapshot_id: string;
+            /** Topic */
+            topic: string;
         };
         /** DecisionAnswer */
         DecisionAnswer: {
@@ -419,6 +507,59 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    chat_api_v1_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_capabilities_api_v1_chat_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatCapabilities"];
+                };
+            };
+        };
+    };
     decisions_api_v1_decisions_get: {
         parameters: {
             query: {

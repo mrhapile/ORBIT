@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, Clock3, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { errorMessage, isUnauthorized } from "../../api/client";
 import { Brand } from "../../ui/Brand";
+import { MemoryIllustration } from "../../ui/MemoryIllustration";
 import { ErrorNotice } from "../../ui/Feedback";
 
 type Props = {
@@ -40,9 +41,8 @@ export function LoginForm({ onSignIn, notice }: Props) {
             <span /> ORGANIZATIONAL MEMORY
           </div>
           <p className="story-headline">
-            Every decision.
-            <br />
-            Its context, intact.
+            The story behind
+            <br /> every decision.
           </p>
           <p className="story-description">
             Understand what your organization decided, when it changed, and the evidence that
@@ -62,6 +62,7 @@ export function LoginForm({ onSignIn, notice }: Props) {
               <span>Access-aware knowledge</span>
             </div>
           </div>
+          <MemoryIllustration />
         </div>
         <p className="story-footer">Continuum · INNOVEDAM 2026</p>
       </section>
