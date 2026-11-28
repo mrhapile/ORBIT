@@ -21,10 +21,11 @@ Dependencies flow from HTTP to application to domain. Adapters implement applica
 
 ## Current checkpoint
 
-G3 exposes the G2 resolver through authenticated, server-owned sessions and
-authorized project, history, source and graph endpoints. The G1 snapshot
+G4 connects the employee-facing Ask Continuum workspace to the authenticated
+G3 API and G2 resolver. The initial workflow includes sign-in, project and
+as-of selection, structured decisions and source previews. The G1 snapshot
 remains read-only. The public health routes expose service status only.
-Employee-facing product screens and browser integration are G4 and G5.
+Dedicated decision timeline and broader graph exploration are G5 work.
 
 ## Source contract
 
@@ -78,3 +79,22 @@ The API boundary enforces request size, private/no-store responses and
 request IDs. It logs static route labels and status, never query text,
 source IDs or credentials. The demo uses a single process with memory-backed
 sessions; shared or durable session storage is a future production concern.
+
+## Browser application boundary
+
+`apps/web/src/api/schema.ts` is generated from the backend OpenAPI document;
+`api/client.ts` is the typed same-origin transport adapter. It validates
+response shapes, requests no caching and never submits a viewer role.
+`app/App.tsx` owns the authenticated session state, including clearing
+account-scoped UI on logout, expiry and cross-tab session changes.
+
+`features/auth` owns sign-in. `features/ask` owns the project/time context,
+question workflow and structured answer. `features/evidence` owns the
+source preview. Requests are cancellable and stale completions are discarded
+when context changes. Source excerpts render as literal React text.
+`ui` contains shared tokens, feedback, branding and IST date formatting.
+
+The compiled browser client and local font assets are served by FastAPI
+from the same origin. Vite proxies API paths during development. Browser
+integration tests exercise the production build with a synthetic data
+snapshot; a local mode also exercises the official workbook.

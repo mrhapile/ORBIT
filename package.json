@@ -2,11 +2,22 @@
   "name": "continuum",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/web"],
+  "workspaces": [
+    "apps/web"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace @continuum/web",
     "build": "npm run build --workspace @continuum/web",
-    "typecheck": "npm run typecheck --workspace @continuum/web"
+    "typecheck": "npm run typecheck --workspace @continuum/web",
+    "format:web": "prettier --write \"apps/web/src/**/*.{ts,tsx,css}\" \"tests/e2e/*.spec.ts\" playwright.config.ts",
+    "check:web-format": "prettier --check \"apps/web/src/**/*.{ts,tsx,css}\" \"tests/e2e/*.spec.ts\" playwright.config.ts"
   },
-  "engines": {"node": ">=24 <25"}
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.1"
+  }
 }

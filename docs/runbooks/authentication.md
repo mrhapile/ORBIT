@@ -19,8 +19,8 @@ and have mode 0600:
 
 The usernames are `staff`, `manager` and `external`. Provisioning refuses
 to overwrite existing files. Never commit these files, paste their contents
-into logs, or bundle them into the frontend. The frontend sign-in workflow
-is implemented at G4. For now, use the evaluation harness below.
+into logs, or bundle them into the frontend. The G4 sign-in workflow is
+available in the browser; see the [frontend runbook](frontend.md).
 
 ## Endpoints
 

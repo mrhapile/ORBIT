@@ -20,3 +20,6 @@ jobs:
       - run: make check
       - run: make test
       - run: make build
+      - run: make check-contracts
+      - run: npx playwright install --with-deps chromium
+      - run: make test-e2e

@@ -24,8 +24,8 @@ The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 
 Local demo passwords are generated once into the ignored
 `data/raw/demo-credentials.json` file. `make api` starts the authenticated API
-using the ignored `.env.local` configuration. The frontend dashboard and
-sign-in workflow are implemented in G4.
+using the ignored `.env.local` configuration. Open the app and sign in with
+one of the local demo accounts to use the Ask Continuum workspace.
 
 ## Import the participant workbook (G1)
 
@@ -63,6 +63,21 @@ make verify-api WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Contex
 
 See the [authentication and API runbook](docs/runbooks/authentication.md) for
 endpoint contracts, local credentials and hosted configuration.
+
+## Employee workspace (G4)
+
+The frontend supports sign-in, authorized project selection, as-of questions,
+decision rationale, previous values and source previews. It uses generated
+OpenAPI types and self-hosted fonts.
+
+```sh
+make check-contracts
+npx playwright install chromium
+make test-e2e
+```
+
+See the [frontend runbook](docs/runbooks/frontend.md) for browser testing
+against synthetic fixtures and the real participant workbook.
 
 ## Repository
 
