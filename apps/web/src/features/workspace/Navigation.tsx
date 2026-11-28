@@ -1,5 +1,13 @@
 import { workspaceViews, type WorkspaceView } from "./views";
 
+const compactLabels: Record<WorkspaceView, string> = {
+  ask: "Ask",
+  chat: "Chat",
+  decisions: "Decisions",
+  timeline: "Timeline",
+  graph: "Graph",
+};
+
 export function Navigation({
   current,
   onNavigate,
@@ -26,7 +34,7 @@ export function Navigation({
           onClick={() => onNavigate(id)}
         >
           <Icon size={19} aria-hidden="true" />
-          <span>{label}</span>
+          <span>{mobile ? compactLabels[id] : label}</span>
         </button>
       ))}
     </nav>

@@ -23,6 +23,10 @@ http://127.0.0.1:5173. The development frontend proxies API requests to port
 8000. After `make build`, the API also serves the packaged frontend at
 http://127.0.0.1:8000.
 
+The public landing page (`/`) includes interactive fictional examples, with no
+workspace API requests. Open `/login` to sign in or `/app` to enter the workspace;
+unauthenticated visitors are directed to sign-in.
+
 The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
 503 when the local snapshot is missing, corrupt or incompatible. The local
 offline archive is verified; Docker execution and hosted deployment remain
@@ -187,4 +191,4 @@ configuration, constraints and next connector/retrieval milestones.
 - `docs`: architecture, research and development roadmap.
 - `data/raw` and `data/snapshots`: local-only data and generated snapshots.
 
-See [architecture](docs/architecture.md) and the [development roadmap](docs/Continuum_Development_Roadmap.pdf).
+See [architecture](docs/architecture.md), the [interface design system](docs/ui-design.md) and the [development roadmap](docs/Continuum_Development_Roadmap.pdf).

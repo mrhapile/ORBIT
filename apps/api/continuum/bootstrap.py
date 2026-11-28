@@ -5,7 +5,7 @@ import threading
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from continuum.adapters.gemini_model import DEFAULT_MODEL, GeminiIntentModel
@@ -56,6 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sessions_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
     if (settings.web_dist / "index.html").is_file():
+        # Explicit SPA entry routes; unknown API and asset paths still return 404.
+        @app.get("/login", include_in_schema=False)
+        @app.get("/app", include_in_schema=False)
+        def workspace_entry() -> FileResponse:
+            return FileResponse(
+                settings.web_dist / "index.html", headers={"Cache-Control": "no-store"}
+            )
+
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
     return app
 

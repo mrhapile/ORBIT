@@ -35,7 +35,9 @@ export function LoginForm({ onSignIn, notice }: Props) {
   return (
     <main className="login-layout">
       <section className="login-story">
-        <Brand inverse />
+        <a className="brand-home" href="/" aria-label="Continuum home">
+          <Brand inverse />
+        </a>
         <div className="login-story-content">
           <div className="story-kicker">
             <span /> ORGANIZATIONAL MEMORY
@@ -68,9 +70,14 @@ export function LoginForm({ onSignIn, notice }: Props) {
       </section>
       <section className="login-main" aria-labelledby="sign-in-title">
         <div className="login-mobile-brand">
-          <Brand />
+          <a className="brand-home" href="/" aria-label="Continuum home">
+            <Brand />
+          </a>
         </div>
         <div className="login-card">
+          <a className="login-back" href="/">
+            Back to overview
+          </a>
           <div className="login-eyebrow">EMPLOYEE WORKSPACE</div>
           <h1 id="sign-in-title">Sign in</h1>
           <p className="muted">Use your organizational account to access your workspace.</p>

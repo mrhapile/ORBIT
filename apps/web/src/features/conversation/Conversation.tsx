@@ -95,10 +95,8 @@ export function Conversation({
     <section className="explorer-section" aria-label="Conversation">
       <div className="explorer-toolbar">
         <div>
-          <h2>Conversation</h2>
-          <p className="muted">
-            Answers use verified evidence from your selected project and time.
-          </p>
+          <h2>Thread</h2>
+          <p className="muted">Follow up without repeating the project or decision topic.</p>
         </div>
         <button className="button button-outline" type="button" onClick={reset}>
           <RotateCcw size={16} /> New conversation
@@ -165,6 +163,12 @@ export function Conversation({
           maxLength={2000}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void submit();
+            }
+          }}
           placeholder="When are we shipping?"
           disabled={busy}
         />
@@ -182,9 +186,16 @@ export function Conversation({
             </span>
           </label>
         )}
-        <button className="button button-primary" type="submit" disabled={busy || !question.trim()}>
-          Send <Send size={16} />
-        </button>
+        <div className="chat-composer-footer">
+          <span className="chat-composer-hint">Enter to send · Shift+Enter for a new line</span>
+          <button
+            className="button button-primary"
+            type="submit"
+            disabled={busy || !question.trim()}
+          >
+            Send <Send size={16} />
+          </button>
+        </div>
       </form>
     </section>
   );

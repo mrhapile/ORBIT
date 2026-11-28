@@ -13,6 +13,10 @@ Open http://127.0.0.1:5173. After `make build`, FastAPI also serves
 the packaged app at http://127.0.0.1:8000. The built application requires
 no external font or inference services.
 
+The root route is the public product overview. The sign-in entry is `/login`;
+`/app` opens the authenticated workspace. Landing examples are fictional and
+make no API calls. Workspace browser regressions enter via `/login`.
+
 Sign in with a local Staff, Manager or External account. Credentials are
 in the ignored `data/raw/demo-credentials.json` file. The role is derived
 from the session. The browser has no role selector or credential storage.

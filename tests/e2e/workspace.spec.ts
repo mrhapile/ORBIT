@@ -51,10 +51,121 @@ async function ask(page: Page, question: string) {
   await page.getByRole("button", { name: "Ask Continuum", exact: true }).click();
 }
 
+test("Public landing demos, mobile navigation and authenticated handoff", async ({
+  page,
+}, testInfo) => {
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/v1/")) apiRequests.push(request.url());
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Know what changed.");
+  await page.screenshot({
+    path: testInfo.outputPath("landing-desktop.png"),
+    animations: "disabled",
+  });
+  await page.screenshot({
+    path: testInfo.outputPath("landing-full.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "12 May", exact: true }).click();
+  await expect(page.locator(".demo-value")).toHaveText("Monday, 09:00");
+  await page.getByRole("button", { name: "15 May", exact: true }).click();
+  await expect(page.locator(".demo-value")).toHaveText("Thursday, 14:00");
+  await page.getByRole("button", { name: /Time Machine/ }).click();
+  const slider = page.getByRole("slider", { name: "Illustrative timeline revision" });
+  await slider.press("Home");
+  await expect(page.locator(".showcase-value")).toHaveText("Monday, 09:00");
+  await slider.press("End");
+  await expect(page.locator(".showcase-value")).toHaveText("Thursday, 14:00");
+  await page.getByRole("button", { name: /Knowledge Graph/ }).click();
+  await expect(
+    page.getByText("Select a point in time to see which records are available."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Conversation/ }).click();
+  await page.getByRole("button", { name: "Review note", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Illustrative review note");
+  await expect(page.getByText("Planned", { exact: true })).toHaveCount(3);
+  expect(apiRequests).toEqual([]);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.screenshot({
+    path: testInfo.outputPath("landing-mobile.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Platform" })
+    .click();
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
+  await page.getByRole("link", { name: "Explore Continuum" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, "staff");
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Know what changed.");
+  await page.getByRole("link", { name: "Explore Continuum" }).click();
+  await expect(page.getByRole("heading", { name: "Ask Continuum", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test("Editorial workspace supports quick switch, graph zoom and narrow mobile layouts", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("editorial-login.png") });
+  await login(page, "staff");
+  await setDate(page, "2026-08-12T09:00:00");
+  await page.getByLabel("Project", { exact: true }).selectOption("P001");
+  await page.getByRole("heading", { name: "Ask Continuum", exact: true }).click();
+  await page.screenshot({
+    path: testInfo.outputPath("editorial-ask.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.keyboard.press("Control+k");
+  const quick = page.getByRole("dialog", { name: "Quick switch" });
+  await expect(quick).toBeVisible();
+  await quick.getByLabel("Search views and projects").fill("decision explorer");
+  await page.screenshot({ path: testInfo.outputPath("editorial-quick-switch.png") });
+  await quick.getByLabel("Search views and projects").press("Enter");
+  await expect(page.getByRole("heading", { name: "Decision Explorer", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tuesday 10:00", exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("editorial-decisions.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Knowledge Graph", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Interactive knowledge graph" })).toBeVisible();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(page.getByText("120%", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Reset graph zoom", exact: true }).click();
+  await expect(page.getByText("100%", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  await page.getByLabel("Your message").fill("When are we shipping?");
+  await page.getByLabel("Your message").press("Enter");
+  await expect(page.getByText(/The approved release window is Tuesday 10:00/)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("editorial-conversation.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: testInfo.outputPath("editorial-mobile.png"), fullPage: true });
+});
+
 test("Conversation resolves natural paraphrase and follow-up with verified sources", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P001");
@@ -73,7 +184,7 @@ test("Conversation resolves natural paraphrase and follow-up with verified sourc
 });
 
 test("Gemini consent is explicit and resets after each message", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P001");
@@ -97,7 +208,7 @@ test("Gemini consent is explicit and resets after each message", async ({ page }
 test("G5 catalog and Time Machine reconstruct an earlier approved revision", async ({
   page,
 }, testInfo) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P001");
@@ -124,7 +235,7 @@ test("G5 catalog and Time Machine reconstruct an earlier approved revision", asy
 test("G5 graph filters evidence and removes future nodes on a historical jump", async ({
   page,
 }, testInfo) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P001");
@@ -149,7 +260,7 @@ test("G5 graph filters evidence and removes future nodes on a historical jump", 
 
 test("G5 mobile navigation and graph stay inside the viewport", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P001");
@@ -162,7 +273,7 @@ test("G5 mobile navigation and graph stay inside the viewport", async ({ page },
 });
 
 test("G6 explorer role switch clears restricted decisions and graph nodes", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "manager");
   await setDate(page, "2026-08-24T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P005");
@@ -190,7 +301,7 @@ test("G6 explorer role switch clears restricted decisions and graph nodes", asyn
 test("G6 delayed graph response cannot restore evidence after a cutoff change", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P001");
@@ -235,7 +346,7 @@ test("G6 delayed graph response cannot restore evidence after a cutoff change", 
 test("Staff resolves Atlas and opens historically eligible evidence", async ({
   page,
 }, testInfo) => {
-  await page.goto("/");
+  await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("login.png") });
   await login(page, "staff");
@@ -265,7 +376,7 @@ test("Staff resolves Atlas and opens historically eligible evidence", async ({
 });
 
 test("Manager data is cleared on sign out and External gets a safe refusal", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "manager");
   await setDate(page, "2026-08-24T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P005");
@@ -293,7 +404,7 @@ test("Manager data is cleared on sign out and External gets a safe refusal", asy
 test("invalid credentials and revoked session recover without retaining results", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await page.getByLabel("Username").fill("staff");
   await page.getByLabel("Password").fill("wrong-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -313,7 +424,7 @@ test("invalid credentials and revoked session recover without retaining results"
 });
 
 test("a delayed answer cannot overwrite a changed date", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   let release!: () => void;
@@ -355,7 +466,7 @@ test("mobile evidence is a keyboard-dismissible dialog with no horizontal overfl
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await ask(page, "What is the approved release window?");
@@ -375,14 +486,14 @@ test("mobile evidence is a keyboard-dismissible dialog with no horizontal overfl
 });
 
 test("signing out in another tab clears privileged UI", async ({ page, context }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "manager");
   await setDate(page, "2026-08-24T09:00:00");
   await page.getByLabel("Project", { exact: true }).selectOption("P005");
   await ask(page, "What is the approved support coverage?");
   await expect(page.getByRole("heading", { name: "24-hour coverage" })).toBeVisible();
   const second = await context.newPage();
-  await second.goto("/");
+  await second.goto("/login");
   await expect(second.getByRole("heading", { name: "Ask Continuum", exact: true })).toBeVisible();
   await second.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -391,7 +502,7 @@ test("signing out in another tab clears privileged UI", async ({ page, context }
 });
 
 test("closing a loading preview discards its delayed response", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await ask(page, "What is the approved release window?");
@@ -431,7 +542,7 @@ test("closing a loading preview discards its delayed response", async ({ page })
 });
 
 test("an unavailable service can be retried without losing the question", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.route(
@@ -454,7 +565,7 @@ test("an unavailable service can be retried without losing the question", async 
 });
 
 test("inconsistent response contracts cannot display evidence", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/login");
   await login(page, "staff");
   await setDate(page, "2026-08-12T09:00:00");
   await page.route(

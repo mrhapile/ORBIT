@@ -4,6 +4,9 @@ import {
   Folder,
   MessageSquare,
   Network,
+  Minus,
+  Plus,
+  RotateCcw,
   Search,
   UserRound,
   Users,
@@ -64,6 +67,7 @@ function GraphContent({ graph, openEvidence, clearPreview }: ExplorerProps & { g
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState(graph.project_id);
   const [edgeLimit, setEdgeLimit] = useState(24);
+  const [zoom, setZoom] = useState(1);
   const filtered = filterGraph(graph, filter, search);
   const layout = layoutGraph(filtered.nodes);
   const positions = new Map(layout.nodes.map((node) => [node.id, node]));
@@ -158,6 +162,37 @@ function GraphContent({ graph, openEvidence, clearPreview }: ExplorerProps & { g
               <NodeIcon kind={kind} /> {titleCase(kind)}
             </span>
           ))}
+          <div className="graph-zoom" aria-label="Graph zoom controls">
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Zoom out"
+              disabled={zoom <= 0.6}
+              onClick={() => setZoom((value) => Math.max(0.6, Math.round((value - 0.2) * 10) / 10))}
+            >
+              <Minus size={16} />
+            </button>
+            <span className="mono" aria-live="polite">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Zoom in"
+              disabled={zoom >= 1.6}
+              onClick={() => setZoom((value) => Math.min(1.6, Math.round((value + 0.2) * 10) / 10))}
+            >
+              <Plus size={16} />
+            </button>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Reset graph zoom"
+              onClick={() => setZoom(1)}
+            >
+              <RotateCcw size={14} />
+            </button>
+          </div>
         </div>
         {graph.truncated && (
           <p className="field-hint">
@@ -173,7 +208,7 @@ function GraphContent({ graph, openEvidence, clearPreview }: ExplorerProps & { g
           aria-label="Interactive knowledge graph"
           tabIndex={0}
         >
-          <div className="graph-canvas" style={{ width: GRAPH_WIDTH, height: layout.height }}>
+          <div className="graph-canvas" style={{ width: GRAPH_WIDTH, height: layout.height, zoom }}>
             <svg
               className="graph-lines"
               viewBox={`0 0 ${GRAPH_WIDTH} ${layout.height}`}

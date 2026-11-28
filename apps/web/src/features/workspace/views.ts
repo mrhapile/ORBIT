@@ -36,6 +36,7 @@ export const workspaceViews = [
 export type WorkspaceView = (typeof workspaceViews)[number]["id"];
 
 export function readWorkspaceView(): WorkspaceView {
+  if (window.location.pathname !== "/app") return "ask";
   const requested = window.location.hash.slice(1);
   return workspaceViews.find((view) => view.id === requested)?.id ?? "ask";
 }

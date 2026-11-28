@@ -33,5 +33,10 @@ async def test_static_frontend_and_api_share_origin(tmp_path: Path) -> None:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        assert "Continuum" in (await client.get("/")).text
+        for path in ("/", "/login", "/app"):
+            response = await client.get(path)
+            assert response.status_code == 200
+            assert "Continuum" in response.text
+        assert (await client.get("/api/v1/unknown")).status_code == 404
+        assert (await client.get("/missing-asset.js")).status_code == 404
         assert (await client.get("/api/v1/live")).json() == {"status": "ok"}

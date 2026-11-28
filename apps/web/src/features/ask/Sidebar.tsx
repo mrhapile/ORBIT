@@ -26,7 +26,9 @@ export function Sidebar({
   return (
     <aside className="sidebar" aria-label="Workspace navigation">
       <div className="sidebar-brand">
-        <Brand />
+        <a className="brand-home" href="/" aria-label="Continuum home">
+          <Brand />
+        </a>
       </div>
       <Navigation current={view} onNavigate={onNavigate} />
       <div className="sidebar-projects">

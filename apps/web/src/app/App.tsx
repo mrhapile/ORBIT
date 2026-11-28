@@ -9,6 +9,7 @@ import {
 } from "../api/client";
 import { LoginForm } from "../features/auth/LoginForm";
 import { Workspace } from "../features/ask/Workspace";
+import { Landing } from "../features/landing/Landing";
 import { Brand } from "../ui/Brand";
 import { ErrorNotice, Loading } from "../ui/Feedback";
 
@@ -21,6 +22,10 @@ type AuthState =
   | { kind: "sign-out-error"; message: string };
 
 export function App() {
+  return window.location.pathname === "/" ? <Landing /> : <WorkspaceApp />;
+}
+
+function WorkspaceApp() {
   const [state, setState] = useState<AuthState>({ kind: "checking" });
   const pending = useRef<AbortController | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -75,9 +80,9 @@ export function App() {
 
   useEffect(() => {
     if (state.kind !== "checking") document.body.classList.remove("session-suspended");
-    if (state.kind === "anonymous" && window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
+    if (state.kind === "anonymous") window.history.replaceState(null, "", "/login");
+    if (state.kind === "authenticated" && window.location.pathname !== "/app")
+      window.history.replaceState(null, "", "/app");
   }, [state.kind]);
 
   const handleSignIn = useCallback(
