@@ -27,4 +27,6 @@ test-results/
 eval/results/
 release/
 release-input/
+deploy-private/
+continuum-snapshot.b64
 .DS_Store

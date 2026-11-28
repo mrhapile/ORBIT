@@ -23,3 +23,5 @@ release
 **/*.egg-info
 release-input/*
 !release-input/continuum.sqlite
+deploy-private
+continuum-snapshot.b64

@@ -58,8 +58,8 @@ This behavior is already implemented and tested.
 | G4 | Employee frontend and API integration | Complete | `e0c8348` |
 | G5 | Dedicated timeline, Decision Explorer, graph interface and UX refinement | Complete | `234122c` |
 | G6 | Final benchmark and evaluation report | Complete | `4c4e7f9` |
-| G7 | Release packaging, performance and offline verification | Offline release verified; Docker/manual rehearsal gate pending | G7 checkpoint commit |
-| G8 | Free-tier deployment and release smoke tests | Pending | — |
+| G7 | Release packaging, performance and offline verification | Offline release verified; Docker/manual rehearsal gate pending | `7594772` |
+| G8 | Free-tier deployment and release smoke tests | Configuration and local hosted restore verified; live service pending | G8 preparation commit |
 | G9 | Final freeze, submission and jury rehearsal | Pending | — |
 
 G0–G6 are implemented and locally verified. G7's portable offline release is verified; Docker execution and manual rehearsal remain. G8–G9 follow.
@@ -712,11 +712,11 @@ Remaining gate items:
 
 **Objective:** Host the application for the hackathon without paid infrastructure, while retaining a reliable offline fallback.
 
-The roadmap recommends one Render Free web service serving the UI and API together. This is a planned deployment, not an active hosted service.
+The roadmap recommends one Render Free web service serving the UI and API together. G8 now has a Free-only Blueprint, private runtime snapshot restoration and separate hosted account preparation. The encoded snapshot is 693,592 bytes and is kept in ignored local storage. Hosted restoration, secure HTTPS cookie behavior, session restart and failure-path tests are verified locally (112 Python tests passed). No live service or upload has been performed. See the [hosting runbook](runbooks/hosting.md).
 
 Why this fits:
 
-- The dataset is small, and the immutable SQLite snapshot can be built into the release image.
+- The dataset is small; the hosted target can reconstruct it from a protected runtime secret file after each restart, while the local target still bakes the validated snapshot.
 - One application can serve both the frontend and backend.
 - No paid database, model or vector service is required.
 

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: continuum-hackathon
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: CONTINUUM_HOSTED
+        value: "1"
+      - key: CONTINUUM_REQUIRE_AUTH
+        value: "1"
+      - key: CONTINUUM_SECURE_COOKIE
+        value: "1"
+      - key: CONTINUUM_SESSION_SECRET
+        sync: false
+      - key: CONTINUUM_DEMO_ACCOUNTS
+        sync: false
+      - key: CONTINUUM_ALLOWED_ORIGINS
+        sync: false
+      - key: CONTINUUM_SNAPSHOT_SHA256
+        sync: false
+      - key: CONTINUUM_WORKBOOK_SHA256
+        sync: false

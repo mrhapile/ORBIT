@@ -48,7 +48,7 @@ Build the image from the repository root:
 
 ```sh
 make prepare-release-snapshot WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-docker build -t continuum .
+docker build --target local-release -t continuum .
 ```
 
 The recipe includes the API, compiled frontend and validated read-only SQLite
@@ -80,6 +80,15 @@ deployment platform; do not use the local demo credentials.
 Do not enable `CONTINUUM_LOCAL_CONTAINER` on a hosted deployment. The image
 uses the configured `PORT` and a readiness health check. Docker execution
 is pending on a Docker-capable machine; the portable release has been tested.
+
+## Hosted prototype (G8)
+
+The default Docker target (`hosted`) is configured for one Render Free web
+service using `render.yaml`. Unlike the local target, it does not require the
+snapshot in Git or in the image. A protected runtime secret file restores the
+read-only snapshot after every startup, with both file and workbook hashes
+verified. See the [hosting runbook](docs/runbooks/hosting.md) before uploading
+any data or creating a service. The live deployment is not yet verified.
 
 Local demo passwords are generated once into the ignored
 `data/raw/demo-credentials.json` file. `make api` starts the authenticated API

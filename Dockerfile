@@ -31,11 +31,7 @@ RUN pip install --no-cache-dir -r requirements.runtime.lock setuptools==84.2.1 \
 COPY --from=web-build /app/apps/web/dist ./apps/web/dist
 COPY deploy/logging.json ./deploy/logging.json
 
-COPY release-input/continuum.sqlite ./data/snapshots/continuum.sqlite
-RUN python -c "from pathlib import Path; from continuum.adapters.persistence.snapshot import inspect_snapshot; inspect_snapshot(Path('/app/data/snapshots/continuum.sqlite'))" \
-    && chmod 0444 /app/data/snapshots/continuum.sqlite \
-    && useradd --system --uid 10001 --create-home appuser
-
+RUN useradd --system --uid 10001 --create-home appuser
 USER appuser
 
 EXPOSE 8000
@@ -44,3 +40,17 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD python -c "import os; from urllib.request import urlopen; urlopen('http://127.0.0.1:'+os.environ.get('PORT','8000')+'/api/v1/ready', timeout=2).close()"
 
 CMD ["python", "-m", "continuum.serve"]
+
+# Local Docker builds explicitly select the baked snapshot target.
+FROM runtime AS local-release
+USER root
+COPY release-input/continuum.sqlite ./data/snapshots/continuum.sqlite
+RUN python -c "from pathlib import Path; from continuum.adapters.persistence.snapshot import inspect_snapshot; inspect_snapshot(Path('/app/data/snapshots/continuum.sqlite'))" \
+    && chmod 0444 /app/data/snapshots/continuum.sqlite
+USER appuser
+
+# Render builds the final target from Git, with no snapshot in its layers.
+FROM runtime AS hosted
+ENV CONTINUUM_HOSTED=1 \
+    CONTINUUM_SECURE_COOKIE=1 \
+    CONTINUUM_SNAPSHOT_SECRET_FILE=/etc/secrets/continuum-snapshot.b64

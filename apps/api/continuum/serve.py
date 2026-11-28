@@ -2,6 +2,7 @@
 
 import argparse
 import os
+from contextlib import ExitStack
 from pathlib import Path
 
 import uvicorn
@@ -9,6 +10,7 @@ from dotenv import load_dotenv
 
 from continuum.adapters.persistence.snapshot import inspect_snapshot
 from continuum.config import Settings
+from continuum.hosted_snapshot import restore_snapshot
 
 
 def release_port(value: str) -> int:
@@ -25,6 +27,36 @@ def main() -> None:
         parser.error("Authentication configuration file is unavailable")
     if args.env_file is not None:
         load_dotenv(args.env_file)
+    with ExitStack() as resources:
+        hosted = os.environ.get("CONTINUUM_HOSTED", "0")
+        if hosted not in {"0", "1"}:
+            parser.error("Invalid release mode")
+        if hosted == "1":
+            # Credentials must be fully configured before reading a protected snapshot.
+            auth = Settings.from_env().auth
+            if (
+                auth is None
+                or not auth.secure_cookie
+                or os.environ.get("CONTINUUM_LOCAL_CONTAINER") == "1"
+            ):
+                parser.error("Hosted releases require HTTPS authentication and secure cookies")
+            secret_file = Path(
+                os.environ.get(
+                    "CONTINUUM_SNAPSHOT_SECRET_FILE", "/etc/secrets/continuum-snapshot.b64"
+                )
+            )
+            snapshot = resources.enter_context(
+                restore_snapshot(
+                    secret_file,
+                    os.environ.get("CONTINUUM_SNAPSHOT_SHA256", ""),
+                    os.environ.get("CONTINUUM_WORKBOOK_SHA256", ""),
+                )
+            )
+            os.environ["CONTINUUM_SNAPSHOT"] = str(snapshot)
+        start(parser)
+
+
+def start(parser: argparse.ArgumentParser) -> None:
     settings = Settings.from_env()
     if settings.auth is None:
         parser.error("Release startup requires configured authentication")

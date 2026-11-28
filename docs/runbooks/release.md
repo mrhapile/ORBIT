@@ -116,7 +116,7 @@ Install/start a trusted Docker engine separately and run:
 
 ```sh
 make prepare-release-snapshot WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-docker build -t continuum:release .
+docker build --target local-release -t continuum:release .
 .venv/bin/python -m tools.container_smoke smoke --image continuum:release
 ```
 

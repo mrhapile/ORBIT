@@ -37,5 +37,6 @@ jobs:
       - run: .venv/bin/python -m pip install -r requirements.lock
       - run: .venv/bin/python -m pip install --no-deps --no-build-isolation -e .
       - run: .venv/bin/python -m tools.container_smoke prepare-fixture
-      - run: docker build -t continuum:ci .
+      - run: docker build --target local-release -t continuum:ci .
       - run: .venv/bin/python -m tools.container_smoke smoke
+      - run: docker build --target hosted -t continuum:hosted-ci .
