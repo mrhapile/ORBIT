@@ -6,6 +6,7 @@ const compactLabels: Record<WorkspaceView, string> = {
   decisions: "Decisions",
   timeline: "Timeline",
   graph: "Graph",
+  connectors: "Connect",
 };
 
 export function Navigation({

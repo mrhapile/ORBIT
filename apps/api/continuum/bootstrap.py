@@ -8,16 +8,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from continuum.adapters.connectors.gmail import GmailConnector
 from continuum.adapters.gemini_model import DEFAULT_MODEL, GeminiIntentModel
 from continuum.adapters.local_model import LocalIntentModel
 from continuum.adapters.persistence.knowledge import SQLiteKnowledgeRepository
 from continuum.adapters.persistence.resolution import SQLiteResolutionRepository
 from continuum.application.conversation import ConversationService
 from continuum.application.knowledge import KnowledgeService
+from continuum.application.live_connectors import ConnectorService, LiveConnector
 from continuum.application.resolution import ContextResolver
 from continuum.application.sessions import SessionService
 from continuum.config import Settings
 from continuum.http.boundary import ApiBoundaryMiddleware
+from continuum.http.connectors import router as connectors_router
 from continuum.http.health import router
 from continuum.http.knowledge import router as knowledge_router
 from continuum.http.sessions import router as sessions_router
@@ -35,6 +38,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.sessions = SessionService(settings.auth) if settings.auth else None
+    providers: dict[str, LiveConnector] = {}
+    if settings.gmail is not None:
+        if settings.auth is None:
+            raise ValueError("Gmail requires authentication")
+        settings.gmail.validate(settings.auth.origins)
+        providers["gmail"] = GmailConnector(settings.gmail)
+    app.state.connectors = ConnectorService(providers)
     app.state.resolver = ContextResolver(SQLiteResolutionRepository(settings.snapshot))
     model = os.environ.get("CONTINUUM_LOCAL_MODEL", "").strip()
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -55,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router, prefix="/api/v1")
     app.include_router(sessions_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
+    app.include_router(connectors_router, prefix="/api/v1")
     if (settings.web_dist / "index.html").is_file():
         # Explicit SPA entry routes; unknown API and asset paths still return 404.
         @app.get("/login", include_in_schema=False)

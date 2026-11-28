@@ -993,7 +993,7 @@ button:not(:disabled):active {
   }
   .mobile-navigation {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     background: var(--canvas);
     border-bottom: 1px solid var(--divider);
     gap: 4px;
@@ -1083,4 +1083,33 @@ button:not(:disabled):active {
   .quick-switch-trigger {
     padding: 6px;
   }
+}
+.connector-panel {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+}
+.connector-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--primary);
+}
+.connector-heading h2 {
+  margin: 0;
+}
+.connector-panel .button-primary {
+  justify-self: start;
+}
+.connector-account {
+  overflow-wrap: anywhere;
+}
+.connector-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+}
+.connector-note svg {
+  flex-shrink: 0;
 }

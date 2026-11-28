@@ -21,6 +21,9 @@ STATIC_ROUTES = frozenset(
         "/api/v1/projects",
         "/api/v1/decisions",
         "/api/v1/history",
+        "/api/v1/connectors/gmail",
+        "/api/v1/connectors/gmail/start",
+        "/api/v1/connectors/gmail/callback",
     }
 )
 

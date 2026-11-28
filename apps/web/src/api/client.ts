@@ -318,6 +318,43 @@ export async function signOut(signal: AbortSignal): Promise<void> {
   await response("/session", { method: "DELETE", signal });
 }
 
+export type ConnectorStatus = Schemas["ConnectorStatus"];
+
+export function gmailStatus(signal: AbortSignal): Promise<ConnectorStatus> {
+  return checked(
+    "/connectors/gmail",
+    (value): value is ConnectorStatus =>
+      object(value) &&
+      value.provider === "gmail" &&
+      typeof value.configured === "boolean" &&
+      (value.account === null || typeof value.account === "string"),
+    { signal },
+  );
+}
+
+export async function startGmail(signal: AbortSignal): Promise<string> {
+  const result = await checked(
+    "/connectors/gmail/start",
+    (value): value is Schemas["AuthorizationStart"] =>
+      object(value) && typeof value.authorization_url === "string",
+    { method: "POST", signal },
+  );
+  const url = new URL(result.authorization_url);
+  if (
+    url.origin !== "https://accounts.google.com" ||
+    url.pathname !== "/o/oauth2/v2/auth" ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error("Invalid authorization URL");
+  }
+  return url.href;
+}
+
+export async function disconnectGmail(signal: AbortSignal): Promise<void> {
+  await response("/connectors/gmail", { method: "DELETE", signal });
+}
+
 export async function getProjects(asOf: string, signal: AbortSignal): Promise<Project[]> {
   const result = await checked(
     "/projects?" + new URLSearchParams({ as_of: asOf }),

@@ -162,6 +162,34 @@ test("Editorial workspace supports quick switch, graph zoom and narrow mobile la
   await page.screenshot({ path: testInfo.outputPath("editorial-mobile.png"), fullPage: true });
 });
 
+test("Gmail connector entry handles disabled configuration, disconnect and external users", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await login(page, "staff");
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Connectors", exact: true })).toBeVisible();
+  await expect(page.getByText("Gmail OAuth is not configured on this server.")).toBeVisible();
+  await page.route("**/api/v1/connectors/gmail", async (route) => {
+    if (route.request().method() === "DELETE") await route.fulfill({ status: 204 });
+    else
+      await route.fulfill({
+        json: { provider: "gmail", configured: true, account: "fixture@example.test" },
+      });
+  });
+  await page.goto("/app?connector=connected#connectors");
+  await expect(page.getByText("fixture@example.test")).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect Gmail" }).click();
+  await expect(page.getByRole("button", { name: "Connect Gmail" })).toBeVisible();
+  await page.unroute("**/api/v1/connectors/gmail");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await login(page, "external");
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  await expect(
+    page.getByText("Connections are available only to Staff and Manager accounts."),
+  ).toBeVisible();
+});
+
 test("Conversation resolves natural paraphrase and follow-up with verified sources", async ({
   page,
 }) => {

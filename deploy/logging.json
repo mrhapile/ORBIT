@@ -14,6 +14,7 @@
   "loggers": {
     "uvicorn": {"handlers": ["stderr"], "level": "INFO", "propagate": false},
     "uvicorn.access": {"handlers": [], "level": "WARNING", "propagate": false},
-    "continuum.requests": {"handlers": ["stderr"], "level": "INFO", "propagate": false}
+    "continuum.requests": {"handlers": ["stderr"], "level": "INFO", "propagate": false},
+    "continuum.connectors": {"handlers": ["stderr"], "level": "WARNING", "propagate": false}
   }
 }

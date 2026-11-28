@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from continuum.adapters.connectors.gmail import GmailSettings
 from continuum.domain.identity import AuthSettings, DemoAccount, Principal
 
 
@@ -13,13 +14,30 @@ class Settings:
     snapshot: Path
     web_dist: Path
     auth: AuthSettings | None = None
+    gmail: GmailSettings | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
+        auth = _auth_from_env()
+        gmail = tuple(
+            os.environ.get(key, "").strip()
+            for key in (
+                "CONTINUUM_GOOGLE_CLIENT_ID",
+                "CONTINUUM_GOOGLE_CLIENT_SECRET",
+                "CONTINUUM_GOOGLE_REDIRECT_URI",
+            )
+        )
+        config = None
+        if any(gmail):
+            if not all(gmail) or auth is None:
+                raise ValueError("Incomplete Gmail OAuth configuration")
+            config = GmailSettings(*gmail)
+            config.validate(auth.origins)
         return cls(
             snapshot=Path(os.environ.get("CONTINUUM_SNAPSHOT", "data/snapshots/continuum.sqlite")),
             web_dist=Path(os.environ.get("CONTINUUM_WEB_DIST", "apps/web/dist")),
-            auth=_auth_from_env(),
+            auth=auth,
+            gmail=config,
         )
 
 

@@ -1,4 +1,4 @@
-import { Clock3, LibraryBig, MessageSquare, MessagesSquare, Network } from "lucide-react";
+import { Clock3, LibraryBig, MessageSquare, MessagesSquare, Network, Plug } from "lucide-react";
 
 export const workspaceViews = [
   {
@@ -30,6 +30,12 @@ export const workspaceViews = [
     label: "Knowledge Graph",
     description: "Explore connections between projects, evidence and people.",
     icon: Network,
+  },
+  {
+    id: "connectors",
+    label: "Connectors",
+    description: "Authorize read-only connections to your organizational sources.",
+    icon: Plug,
   },
 ] as const;
 

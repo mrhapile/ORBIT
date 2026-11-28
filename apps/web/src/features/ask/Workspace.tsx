@@ -28,6 +28,7 @@ import { ContextControls } from "../workspace/ContextControls";
 import { Navigation } from "../workspace/Navigation";
 import { QuickSwitch } from "../workspace/QuickSwitch";
 import { readWorkspaceView, workspaceViews, type WorkspaceView } from "../workspace/views";
+import { Connectors } from "../connectors/Connectors";
 
 type ProjectsState =
   { kind: "loading" } | { kind: "ready"; projects: Project[] } | { kind: "error"; message: string };
@@ -330,7 +331,9 @@ export function Workspace({ session, onSignOut, onSessionExpired }: Props) {
                 <p>{metadata.description}</p>
               </div>
             </div>
-            {view === "ask" ? (
+            {view === "connectors" ? (
+              <Connectors role={session.role} onSessionExpired={onSessionExpired} />
+            ) : view === "ask" ? (
               <>
                 <QuestionForm
                   projects={projects}
