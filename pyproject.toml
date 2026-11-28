@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "continuum-api"
 version = "0.1.0"
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.12,<3.16"
 dependencies = [
     "fastapi>=0.115,<1",
     "openpyxl>=3.1,<4",

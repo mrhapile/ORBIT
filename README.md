@@ -6,6 +6,10 @@ Organizational memory and decision intelligence for INNOVEDAM PS-01.
 
 Use Python 3.14.5, Node.js 24.11.0, npm and Make.
 
+The API declares compatibility with Python >=3.12,<3.16. CI tests Python
+3.14.5 and 3.15.2; other versions within the declared range are not currently
+tested in CI.
+
 ```sh
 make bootstrap
 make check

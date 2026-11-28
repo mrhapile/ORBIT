@@ -9,7 +9,7 @@ RUN npm ci --workspace @continuum/web --include-workspace-root=false
 COPY apps/web ./apps/web
 RUN npm run build --workspace @continuum/web
 
-FROM python:3.14-slim AS runtime
+FROM python:3.15.2-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
