@@ -1,3 +1,34 @@
-Continuum
+# Continuum
 
-PS: Missing context
+Organizational memory and decision intelligence for INNOVEDAM PS-01.
+
+## Getting started
+
+Use Python 3.14.5, Node.js 24.11.0, npm and Make.
+
+```sh
+make bootstrap
+make check
+make test
+make build
+```
+
+Run `make api` and `make web` in separate terminals, then open
+http://127.0.0.1:5173. The development frontend proxies API requests to port
+8000. After `make build`, the API also serves the packaged frontend at
+http://127.0.0.1:8000.
+
+The initial foundation provides `/api/v1/live` and `/api/v1/ready`.
+Readiness intentionally returns 503 until snapshot ingestion is implemented.
+
+## Repository
+
+- `apps/api`: FastAPI, application services, domain and adapters.
+- `apps/web`: React, TypeScript and shared design system.
+- `tools/ingest` and `db/migrations`: workbook ingestion and SQLite schema.
+- `tests` and `eval`: verification and benchmark evaluation.
+- `deploy`: deployment definitions.
+- `docs`: architecture, research and development roadmap.
+- `data/raw` and `data/snapshots`: local-only data and generated snapshots.
+
+See [architecture](docs/architecture.md) and the [development roadmap](docs/Continuum_Development_Roadmap.pdf).

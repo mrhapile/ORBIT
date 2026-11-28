@@ -1,0 +1,12 @@
+{
+  "name": "continuum",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/web"],
+  "scripts": {
+    "dev": "npm run dev --workspace @continuum/web",
+    "build": "npm run build --workspace @continuum/web",
+    "typecheck": "npm run typecheck --workspace @continuum/web"
+  },
+  "engines": {"node": ">=24 <25"}
+}

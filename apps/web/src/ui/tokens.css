@@ -1,0 +1,24 @@
+:root {
+  font-family: "Source Sans 3", system-ui, sans-serif;
+  color: #162c38;
+  background: #f6f8f7;
+  --surface: #fff;
+  --muted: #475569;
+  --divider: #cbd5d1;
+  --primary: #12615a;
+  --approved: #166534;
+  --warning: #854d0e;
+  --error: #991b1b;
+  --focus: #1d4ed8;
+  --mono: "IBM Plex Mono", monospace;
+  font-size: 16px;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.workspace { max-width: 960px; margin: auto; padding: 24px; }
+.workspace-header { color: var(--primary); font-weight: 700; padding-bottom: 24px; }
+.surface { background: var(--surface); border: 1px solid var(--divider); border-radius: 8px; padding: 32px; }
+h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.25; }
+.status { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
