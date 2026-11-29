@@ -40,4 +40,7 @@ jobs:
       - run: .venv/bin/python -m tools.container_smoke prepare-fixture
       - run: docker build --target local-release -t continuum:ci .
       - run: .venv/bin/python -m tools.container_smoke smoke
-      - run: docker build --target hosted -t continuum:hosted-ci .
+      - run: docker build -t continuum:hosted-ci .
+      - run: docker run --rm --entrypoint /bin/sh continuum:hosted-ci -c 'test "$CONTINUUM_HOSTED" = 1'
+      - run: docker build --build-arg SERVICE_TARGET=orbit-render -t orbit:render-ci .
+      - run: .venv/bin/python -m tools.orbit_render_smoke orbit:render-ci

@@ -91,13 +91,13 @@ All 13 screenshots were captured from the running application using explicitly s
 
 ## Deployment
 
-The verified submission path is the single-instance packaged server above. For a hosted evaluation, provision the account on persistent writable storage, run one Uvicorn worker, and put it behind an HTTPS reverse proxy. Set the explicit public origin and `ORBIT_SECURE_COOKIE=1` through protected configuration. Use `/api/v1/operations/ready` for the operational readiness probe. See the [operations runbook](docs/ORBIT_Demo_Guide.md) for the optional Docker target, volume setup, and backup and restore commands.
+The verified submission path is the single-instance packaged server above. For a controlled Render demonstration, use the separate [ORBIT Blueprint](render.orbit.yaml) and [Render setup and verification guide](docs/runbooks/orbit-render.md). The guide covers the paid persistent disk, fresh synthetic account, and HTTPS verification. See the [operations runbook](docs/ORBIT_Demo_Guide.md) for self-hosting and backup and restore commands.
 
 ## Limitations
 
 - The evidence and arithmetic checks used synthetic fixtures. An authorized PS-03 participant workbook was unavailable.
 - Gmail, Slack, and Jira authorization was exercised with fixture responses. Live provider retrieval remains unverified.
 - Analyst questions use supported intents. Capacity and optimization outputs depend on explicit assumptions, selected cases, available data, and control review.
-- The submission verifies a local MVP. ORBIT-specific container execution, hosted operation, multi-instance scaling, and production readiness remain unverified.
+- The MVP runs on one API instance. Live Render behavior, multi-instance scaling, and production readiness remain unverified.
 
 Continuum remains available at `/login` and `/app` when separately configured. Its workbook import, accounts, and release process are documented in the [ingestion](docs/runbooks/ingestion.md), [authentication](docs/runbooks/authentication.md), [offline release](docs/runbooks/release.md), and [hosting](docs/runbooks/hosting.md) runbooks. ORBIT accounts are scoped to the operational workspace.

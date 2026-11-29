@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: orbit-synthetic-demo
+    runtime: docker
+    plan: starter
+    region: singapore
+    branch: feat/orbit-operational-intelligence
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    numInstances: 1
+    healthCheckPath: /api/v1/operations/ready
+    disk:
+      name: orbit-demo-data
+      mountPath: /var/data/orbit
+      sizeGB: 1
+    envVars:
+      - key: SERVICE_TARGET
+        value: orbit-render
+      - key: PORT
+        value: "10000"
+      - key: ORBIT_OPERATIONS_DB
+        value: /var/data/orbit/orbit.sqlite
+      - key: ORBIT_SECURE_COOKIE
+        value: "1"
+      - key: ORBIT_SESSION_SECRET
+        sync: false
