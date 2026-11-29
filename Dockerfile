@@ -1,3 +1,4 @@
+ARG SERVICE_TARGET=hosted
 FROM node:24.11.0-alpine@sha256:f36fed0b2129a8492535e2853c64fbdbd2d29dc1219ee3217023ca48aebd3787 AS web-build
 
 WORKDIR /app
@@ -51,6 +52,18 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/operations/ready', timeout=2).close()"
 CMD ["uvicorn", "continuum.bootstrap:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--log-config", "/app/deploy/logging.json"]
 
+FROM operations AS orbit-render
+ENV PORT=10000 \
+    ORBIT_OPERATIONS_DB=/var/data/orbit/orbit.sqlite \
+    ORBIT_SECURE_COOKIE=1
+COPY tools/__init__.py tools/orbit.py tools/orbit_showcase.py ./tools/
+COPY deploy/orbit_render.py ./deploy/orbit_render.py
+USER root
+EXPOSE 10000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "import os; from urllib.request import urlopen; urlopen('http://127.0.0.1:'+os.environ['PORT']+'/api/v1/operations/ready', timeout=2).close()"
+CMD ["python", "/app/deploy/orbit_render.py"]
+
 # Local Docker builds explicitly select the baked snapshot target.
 FROM runtime AS local-release
 USER root
@@ -64,3 +77,6 @@ FROM runtime AS hosted
 ENV CONTINUUM_HOSTED=1 \
     CONTINUUM_SECURE_COOKIE=1 \
     CONTINUUM_SNAPSHOT_SECRET_FILE=/etc/secrets/continuum-snapshot.b64
+
+# Render sets the non-secret build argument for the separate ORBIT service.
+FROM ${SERVICE_TARGET} AS service

@@ -17,7 +17,10 @@ playwright-report
 test-results
 eval
 tests
-tools
+tools/*
+!tools/__init__.py
+!tools/orbit.py
+!tools/orbit_showcase.py
 docs
 release
 **/*.egg-info
