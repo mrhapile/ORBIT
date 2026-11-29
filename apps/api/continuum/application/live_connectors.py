@@ -157,6 +157,18 @@ class ConnectorService:
                     self.inflight.pop(key)
             self.slots.release()
 
+    def matches_pending(self, provider: str, browser: str, state: str) -> bool:
+        if len(browser) != 43 or len(state) != 43 or not state.isascii():
+            return False
+        with self.lock:
+            self._prune()
+            pending = self.pending.get(browser)
+            return (
+                pending is not None
+                and pending.provider == provider
+                and secrets.compare_digest(pending.state, state)
+            )
+
     def account(self, session: str, provider: str) -> str | None:
         with self.lock:
             self._prune()

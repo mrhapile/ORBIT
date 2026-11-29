@@ -23,6 +23,7 @@ from continuum.domain.operations.models import (
     PERMISSIONS,
     SOP,
     Assignment,
+    CapacityAllocation,
     Dataset,
     ExtractionProposal,
     Investigation,
@@ -178,7 +179,7 @@ def record_versions(
     org: str, kind: str, record_id: str, user: User, ops: Ops
 ) -> list[dict[str, JsonValue]]:
     ops.get(org, user, kind, record_id)
-    if kind not in {"sops", "assignments", "targets", "scenarios", "investigations"}:
+    if kind not in {"sops", "assignments", "targets", "scenarios", "investigations", "findings"}:
         raise ValueError("Version history is available for governance records")
     return ops.repo.history(org, record_id)
 
@@ -407,7 +408,18 @@ def resource(org: str, kind: str, record_id: str, user: User, ops: Ops) -> Recor
     return ops.get(org, user, kind, record_id)
 
 
-Writable = Person | Unit | Assignment | Process | SOP | Source | Investigation | Target | Scenario
+Writable = (
+    Person
+    | Unit
+    | Assignment
+    | Process
+    | SOP
+    | Source
+    | Investigation
+    | Target
+    | Scenario
+    | CapacityAllocation
+)
 
 
 @router.post("/organizations/{org}/resources/{kind}", response_model=Record, status_code=201)
@@ -462,8 +474,8 @@ def preview_file(org: str, payload: FileImport, user: User, ops: Ops) -> Record:
 
 
 @router.post("/organizations/{org}/imports/{import_id}/confirm")
-def confirm(org: str, import_id: str, user: User, ops: Ops) -> dict[str, str]:
-    return {"job_id": ops.confirm_import(org, user, import_id)}
+def confirm(org: str, import_id: str, request: Request, user: User, ops: Ops) -> dict[str, str]:
+    return {"job_id": ops.confirm_import(org, user, import_id, request.cookies[COOKIE])}
 
 
 @router.get("/organizations/{org}/jobs/{job_id}")
@@ -478,19 +490,28 @@ def job(org: str, job_id: str, user: User, ops: Ops) -> dict[str, JsonValue]:
         if not ops.visible(org, user, staged):
             raise LookupError("Job unavailable")
     elif result["type"] == "analysis":
-        for case_record in ops.repo.list_records(org, "cases"):
-            if case_record.data.get("process_id") == payload.get("process_id") and not ops.visible(
-                org, user, case_record
-            ):
-                raise LookupError("Job unavailable")
+        if result["result"] is not None:
+            # Stored aggregates may include event sources shared at publication time.
+            for case_record in ops.repo.list_records(org, "cases"):
+                if case_record.data.get("process_id") != payload.get("process_id"):
+                    continue
+                subject = Record(
+                    id=case_record.id, kind="analyses", data={"case_id": case_record.id}
+                )
+                if not ops.visible(org, user, subject):
+                    raise LookupError("Job unavailable")
+    payload.pop("session_hash", None)
+    result.pop("lease_owner", None)
+    result.pop("idempotency_key", None)
     return result
 
 
 @router.delete("/organizations/{org}/jobs/{job_id}", status_code=204)
 def cancel_job(org: str, job_id: str, user: User, ops: Ops) -> Response:
-    job(org, job_id, user, ops)
     with ops.repo.transaction():
-        ops.repo.cancel(org, job_id)
+        job(org, job_id, user, ops)
+        if not ops.repo.cancel(org, job_id):
+            raise HTTPException(409, "Processing already ended.")
         ops.repo.audit(org, user, "job.cancelled", job_id)
     return Response(status_code=204)
 
@@ -502,18 +523,19 @@ class AnalyzeRequest(Model):
 
 @router.post("/organizations/{org}/processes/{process_id}/analyze")
 def analyze(
-    org: str, process_id: str, payload: AnalyzeRequest, user: User, ops: Ops
+    org: str, process_id: str, payload: AnalyzeRequest, request: Request, user: User, ops: Ops
 ) -> dict[str, str]:
     ops.authorize(org, user, "analyze")
     ops.get(org, user, "processes", process_id)
     if payload.cutoff.tzinfo is None:
         raise ValueError("Analysis cutoff requires timezone")
-    job_id = ops.repo.enqueue(
+    job_id = ops.enqueue(
         org,
         user,
         "analysis",
-        f"{process_id}:{payload.idempotency_key}",
+        f"{user}:{process_id}:{payload.idempotency_key}",
         {"process_id": process_id, "cutoff": payload.cutoff.isoformat()},
+        request.cookies[COOKIE],
     )
     return {"job_id": job_id}
 
@@ -558,6 +580,18 @@ def analyst(org: str, payload: AnalystRequest, user: User, ops: Ops) -> dict[str
     return ops.analyst(org, user, payload.operation, payload.resource_id)
 
 
+class AnalystQuestion(Model):
+    question: str = Field(min_length=3, max_length=500)
+    process_id: str | None = None
+
+
+@router.post("/organizations/{org}/analyst/ask")
+def ask(org: str, payload: AnalystQuestion, user: User, ops: Ops) -> dict[str, JsonValue]:
+    if len(payload.question.strip()) < 3:
+        raise ValueError("Enter a question")
+    return ops.ask(org, user, payload.question, payload.process_id)
+
+
 @router.get("/organizations/{org}/ownership/validation")
 def ownership_validation(org: str, user: User, ops: Ops) -> dict[str, JsonValue]:
     assignments = [
@@ -582,6 +616,20 @@ def ownership_validation(org: str, user: User, ops: Ops) -> dict[str, JsonValue]
     }
 
 
+class DelegationDecision(Model):
+    action: Literal["accept", "revoke"]
+    rationale: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/organizations/{org}/assignments/{assignment_id}/decision", response_model=Assignment)
+def delegation_decision(
+    org: str, assignment_id: str, payload: DelegationDecision, user: User, ops: Ops
+) -> Assignment:
+    if not payload.rationale.strip():
+        raise ValueError("Delegation decisions require a rationale")
+    return ops.decide_delegation(org, user, assignment_id, payload.action, payload.rationale)
+
+
 class ScenarioDecision(Model):
     status: Literal["reviewed", "approved", "rejected"]
     rationale: str = Field(min_length=1, max_length=4000)
@@ -593,8 +641,20 @@ def scenario_decision(
 ) -> Scenario:
     ops.authorize(org, user, "resolve")
     with ops.repo.transaction():
+        ops.authorize(org, user, "resolve")
         scenario = ops.load(org, user, "scenarios", scenario_id, Scenario)
         ops.process_scope(org, user, scenario.process_id)
+        transitions = {"draft": {"reviewed", "rejected"}, "reviewed": {"approved", "rejected"}}
+        if not payload.rationale.strip() or payload.status not in transitions.get(
+            scenario.status, set()
+        ):
+            raise ValueError("Invalid scenario decision or missing rationale")
+        if payload.status == "approved":
+            if not scenario.resolution_owner_id or scenario.measure_from is None:
+                raise ValueError("Approval requires a measurement window and a resolution owner")
+            result = ops.evaluate_scenario(org, user, scenario.id)
+            if result["status"] != "estimated":
+                raise ValueError("Approval requires an evidence-backed estimate")
         scenario.status = payload.status
         ops.repo.put(org, "scenarios", scenario, user)
         ops.repo.audit(
@@ -636,7 +696,7 @@ def operational_connector_start(
         raise HTTPException(503, "Provider authorization is unavailable.") from None
     config = origin(request)
     response.set_cookie(
-        transaction_cookie(provider),
+        transaction_cookie(provider, operational=True),
         browser,
         max_age=300,
         httponly=True,

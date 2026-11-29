@@ -75,6 +75,79 @@ def test_exact_independent_sequential_arithmetic() -> None:
     assert result.conformance == "satisfied"
 
 
+@pytest.mark.parametrize(
+    ("amount", "currency", "expected"),
+    [
+        (10, "INR", None),
+        (120, "INR", "confirmed_violation"),
+        (10, "USD", "confirmed_violation"),
+        (None, "INR", "investigation_required"),
+    ],
+)
+def test_activity_scoped_monetary_authority(
+    amount: int | None,
+    currency: str,
+    expected: str | None,
+) -> None:
+    case, events, sop = case_fixture()
+    case.attributes = {"approval_amount": amount, "currency": currency}
+    sop.activities[1].approval = True
+    for event in events:
+        event.actor_id = "operator"
+    authority = Assignment(
+        person_id="operator",
+        scope_id=sop.process_id,
+        activity_id="B",
+        relationship="approver",
+        approval_limit=100,
+        currency="INR",
+        valid_from=BASE,
+    )
+    result = reconstruct(
+        case,
+        events,
+        sop,
+        [authority],
+        cutoff=BASE + timedelta(hours=4),
+        complete_logging=True,
+    )
+    findings = [f.classification for f in result.findings if f.kind == "approval_authority"]
+    assert findings == ([expected] if expected else [])
+
+
+def test_stage_waiting_has_sample_sizes_and_independent_distribution() -> None:
+    first = run()
+    alternate, events, sop = case_fixture()
+    alternate.id = "alternate"
+    for event in events:
+        event.case_ids = [alternate.id]
+        if event.activity == "B":
+            assert event.occurred_at is not None
+            event.occurred_at -= timedelta(minutes=10)
+    second = reconstruct(
+        alternate,
+        events,
+        sop,
+        [],
+        cutoff=BASE + timedelta(hours=4),
+        complete_logging=True,
+    )
+    result = aggregate([first, second])
+    assert result["median_total_waiting_minutes"] == 45
+    stage = result["stage_waiting"]
+    assert isinstance(stage, list)
+    assert stage[0] == {
+        "activity": "B",
+        "observations": 2,
+        "eligible_cases": 2,
+        "affected_cases": 2,
+        "affected_proportion": 1.0,
+        "total_waiting_minutes": 50.0,
+        "median_waiting_minutes": 25.0,
+        "p90_waiting_minutes": 30.0,
+    }
+
+
 def test_shuffled_order_is_invariant() -> None:
     _, events, _ = case_fixture()
     result = run(list(reversed(events)))

@@ -24,9 +24,16 @@ class Settings:
     operations_origins: frozenset[str] = frozenset()
     operations_secure_cookie: bool = True
 
+    @property
+    def connector_origins(self) -> frozenset[str]:
+        legacy_origins = self.auth.origins if self.auth else frozenset()
+        return legacy_origins | (self.operations_origins if self.operations_db else frozenset())
+
     @classmethod
     def from_env(cls) -> "Settings":
         auth = _auth_from_env()
+        operations = _operations_from_env(auth)
+        origins = (auth.origins if auth else frozenset()) | operations[2]
         gmail = tuple(
             os.environ.get(key, "").strip()
             for key in (
@@ -37,10 +44,10 @@ class Settings:
         )
         config = None
         if any(gmail):
-            if not all(gmail) or auth is None:
+            if not all(gmail):
                 raise ValueError("Incomplete Gmail OAuth configuration")
             config = GmailSettings(*gmail)
-            config.validate(auth.origins)
+            config.validate(origins)
         slack = tuple(
             os.environ.get(key, "").strip()
             for key in (
@@ -50,10 +57,10 @@ class Settings:
         )
         slack_config = None
         if any(slack):
-            if not all(slack) or auth is None:
+            if not all(slack):
                 raise ValueError("Incomplete Slack OAuth configuration")
             slack_config = SlackSettings(*slack)
-            slack_config.validate(auth.origins)
+            slack_config.validate(origins)
         jira = tuple(
             os.environ.get(key, "").strip()
             for key in (
@@ -65,11 +72,10 @@ class Settings:
         )
         jira_config = None
         if any(jira):
-            if not all(jira) or auth is None:
+            if not all(jira):
                 raise ValueError("Incomplete Jira OAuth configuration")
             jira_config = JiraSettings(*jira)
-            jira_config.validate(auth.origins)
-        operations = _operations_from_env(auth)
+            jira_config.validate(origins)
         return cls(
             snapshot=Path(os.environ.get("CONTINUUM_SNAPSHOT", "data/snapshots/continuum.sqlite")),
             web_dist=Path(os.environ.get("CONTINUUM_WEB_DIST", "apps/web/dist")),

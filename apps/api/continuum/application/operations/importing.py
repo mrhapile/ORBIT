@@ -139,6 +139,9 @@ def decode_file(payload: FileImport) -> Dataset:
                 if str(field(row, "case_status", "open")).lower()
                 in {"complete", "completed", "closed"}
                 else "open",
+                authorization=str(field(row, "route_authorization"))
+                if field(row, "route_authorization")
+                else None,
             )
         lifecycle = str(field(row, "lifecycle", "")).lower()
         if lifecycle not in {"start", "complete"}:

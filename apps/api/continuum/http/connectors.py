@@ -11,6 +11,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from continuum.application.connected_evidence import terms
 from continuum.application.live_connectors import ConnectorError, ConnectorService
+from continuum.application.sessions import InvalidCredentials, RateLimited, SessionService
 from continuum.config import Settings
 from continuum.http.dependencies import SESSION_COOKIE, authenticated, session_service
 
@@ -20,8 +21,9 @@ LOGGER = logging.getLogger("continuum.connectors")
 Provider = Literal["gmail", "slack", "jira"]
 
 
-def transaction_cookie(provider: Provider) -> str:
-    return f"continuum_{provider}_transaction"
+def transaction_cookie(provider: Provider, *, operational: bool = False) -> str:
+    namespace = "orbit" if operational else "continuum"
+    return f"{namespace}_{provider}_transaction"
 
 
 def callback_path(provider: Provider) -> str:
@@ -168,25 +170,35 @@ def start(provider: Provider, request: Request, response: Response) -> Authoriza
 
 @router.get("/connectors/{provider}/callback", include_in_schema=False)
 def callback(provider: Provider, request: Request) -> Response:
-    sessions = session_service(request)
-    browser = request.cookies.get(transaction_cookie(provider), "")
+    settings: Settings = request.app.state.settings
+    sessions: SessionService | None = request.app.state.sessions
     state = request.query_params.get("state", "")
     code = request.query_params.get("code", "")
-    operational = False
+    operational_browser = request.cookies.get(transaction_cookie(provider, operational=True), "")
+    legacy_browser = request.cookies.get(transaction_cookie(provider), "")
+    connector = service(request)
+    operational = bool(operational_browser) and (
+        not legacy_browser or connector.matches_pending(provider, operational_browser, state)
+    )
+    if sessions is None and settings.operations_db is not None:
+        operational = True
+    if sessions is None and settings.operations_db is None:
+        raise HTTPException(503, "Authentication is unavailable.")
+    browser = operational_browser if operational else legacy_browser
 
     def active(token: str) -> bool:
-        nonlocal operational
-        if token.startswith("orbit:"):
-            operational = True
+        if token.startswith("orbit:") != operational:
+            return False
+        if operational:
             operations = getattr(request.app.state, "operations", None)
             if operations is None:
                 return False
             try:
                 operations.authenticate(token[6:])
                 return True
-            except Exception:
+            except (InvalidCredentials, RateLimited):
                 return False
-        return sessions.authenticate(token) is not None
+        return sessions is not None and sessions.authenticate(token) is not None
 
     result = "failed"
     reason = "invalid_callback_parameters"
@@ -201,7 +213,7 @@ def callback(provider: Provider, request: Request) -> Response:
         and len(request.query_params.getlist("code")) <= 1
     ):
         try:
-            service(request).complete(
+            connector.complete(
                 provider,
                 browser,
                 state,
@@ -215,15 +227,19 @@ def callback(provider: Provider, request: Request) -> Response:
         LOGGER.warning("provider=%s authorization_failed reason=%s", provider, reason)
     suffix = "" if provider == "gmail" else f"&provider={provider}"
     target = (
-        f"/operations?connector={result}"
+        f"/operations?connector={result}&provider={provider}"
         if operational
         else f"/app?connector={result}{suffix}#connectors"
     )
     response = RedirectResponse(target, status_code=303)
     response.delete_cookie(
-        transaction_cookie(provider),
+        transaction_cookie(provider, operational=operational),
         path=callback_path(provider),
-        secure=sessions.settings.secure_cookie,
+        secure=(
+            settings.operations_secure_cookie
+            if operational
+            else bool(sessions and sessions.settings.secure_cookie)
+        ),
         httponly=True,
         samesite="lax",
     )

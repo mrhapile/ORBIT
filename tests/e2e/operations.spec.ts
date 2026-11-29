@@ -105,7 +105,10 @@ test("organization to approved SOP, imported evidence, finding and conditional s
   await page.getByRole("button", { name: "Analyze records" }).click();
   await expect(page.getByText("Processing succeeded.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Case explorer", exact: true }).click();
-  await expect(page.getByRole("cell", { name: "BROWSER-1", exact: true })).toBeVisible();
+  const observedCases = page.locator("section.orbit-card").filter({
+    has: page.getByRole("heading", { name: "Observed cases", exact: true }),
+  });
+  await expect(observedCases.getByRole("cell", { name: "BROWSER-1", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Inspect BROWSER-1", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Observed event timeline" })).toBeVisible();
   await page.getByRole("button", { name: /A · start/ }).click();
@@ -121,6 +124,11 @@ test("organization to approved SOP, imported evidence, finding and conditional s
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("button", { name: "Close detail" }).click();
   await expect(page.getByRole("cell", { name: "open", exact: true })).toBeVisible();
+  await page.getByLabel("Process filter").selectOption({ label: "Browser process" });
+  await expect(page.getByRole("cell", { name: "open", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ownership", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "accountable", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "approver", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Optimization", exact: true }).click();
   await page.getByLabel("Process", { exact: true }).selectOption({ label: "Browser process" });
   await page.getByLabel("Scenario name").fill("Browser waiting scenario");
@@ -133,6 +141,12 @@ test("organization to approved SOP, imported evidence, finding and conditional s
   await page.getByRole("button", { name: "Evaluate against evidence" }).click();
   await expect(page.getByRole("heading", { name: "Evidence-grounded result" })).toBeVisible();
   await page.getByRole("button", { name: "Operational analyst", exact: true }).click();
+  await page.getByLabel("Your question").fill("Which mandatory controls are missing?");
+  await page.getByRole("button", { name: "Ask analyst" }).click();
+  await expect(page.getByText("1 current matching findings.")).toBeVisible();
+  await page.getByRole("button", { name: "Open supporting event 1" }).click();
+  await expect(page.getByText("Synthetic recorded transaction", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close detail" }).click();
   await page.getByLabel("Question", { exact: true }).selectOption("overview");
   await page.getByRole("button", { name: "Get grounded answer" }).click();
   await expect(page.getByText(/Authorized operational overview/)).toBeVisible();

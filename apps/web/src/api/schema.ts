@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/organizations/{org}/analyst/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask */
+        post: operations["ask_api_v1_operations_organizations__org__analyst_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/organizations/{org}/analyst/query": {
         parameters: {
             query?: never;
@@ -256,6 +273,23 @@ export interface paths {
         put?: never;
         /** Analyst */
         post: operations["analyst_api_v1_operations_organizations__org__analyst_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/organizations/{org}/assignments/{assignment_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delegation Decision */
+        post: operations["delegation_decision_api_v1_operations_organizations__org__assignments__assignment_id__decision_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -861,6 +895,13 @@ export interface components {
             /** Route */
             route: string[];
         };
+        /** AnalystQuestion */
+        AnalystQuestion: {
+            /** Process Id */
+            process_id?: string | null;
+            /** Question */
+            question: string;
+        };
         /** AnalystRequest */
         AnalystRequest: {
             /**
@@ -883,6 +924,10 @@ export interface components {
         };
         /** Assignment */
         Assignment: {
+            /** Accepted At */
+            accepted_at?: string | null;
+            /** Activity Id */
+            activity_id?: string | null;
             /** Approval Limit */
             approval_limit?: number | null;
             /**
@@ -895,8 +940,12 @@ export interface components {
              * Format: date-time
              */
             created_at?: string;
+            /** Currency */
+            currency?: string | null;
             /** Delegate Of */
             delegate_of?: string | null;
+            /** Grantor Person Id */
+            grantor_person_id?: string | null;
             /** Id */
             id?: string;
             /**
@@ -911,6 +960,8 @@ export interface components {
              * @enum {string}
              */
             relationship: "accountable" | "process_owner" | "responsible" | "contributor" | "approver" | "decision_authority" | "dependency_owner" | "escalation" | "resolution_owner" | "reports_to" | "functional_reporting" | "coverage";
+            /** Revoked At */
+            revoked_at?: string | null;
             /** Scope Id */
             scope_id: string;
             /**
@@ -936,6 +987,48 @@ export interface components {
         AuthorizationStart: {
             /** Authorization Url */
             authorization_url: string;
+        };
+        /** CapacityAllocation */
+        CapacityAllocation: {
+            /** Absences */
+            absences?: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Daily Minutes */
+            daily_minutes: number;
+            /** Id */
+            id?: string;
+            /**
+             * Occupied Minutes Per Day
+             * @default 0
+             */
+            occupied_minutes_per_day: number;
+            /**
+             * Organization Id
+             * @default
+             */
+            organization_id: string;
+            /** Person Id */
+            person_id: string;
+            /** Process Id */
+            process_id: string;
+            /** Skills */
+            skills?: string[];
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /** Working Weekdays */
+            working_weekdays?: number[];
         };
         /** Case */
         Case: {
@@ -1145,6 +1238,16 @@ export interface components {
             topic: string;
             /** Value */
             value: string | null;
+        };
+        /** DelegationDecision */
+        DelegationDecision: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "accept" | "revoke";
+            /** Rationale */
+            rationale: string;
         };
         /** Event */
         Event: {
@@ -1747,6 +1850,10 @@ export interface components {
             created_at?: string;
             /** Id */
             id?: string;
+            /** Measure From */
+            measure_from?: string | null;
+            /** Measure Until */
+            measure_until?: string | null;
             /** Name */
             name: string;
             /**
@@ -1758,6 +1865,8 @@ export interface components {
             process_id: string;
             /** Reduction Fraction */
             reduction_fraction: number;
+            /** Resolution Owner Id */
+            resolution_owner_id?: string | null;
             /**
              * Status
              * @default draft
@@ -1897,14 +2006,16 @@ export interface components {
              * Format: date-time
              */
             created_at?: string;
+            /** Effort Minutes Per Case */
+            effort_minutes_per_case?: number | null;
             /** Id */
             id?: string;
             /**
              * Metric
              * @default completed_cases
-             * @constant
+             * @enum {string}
              */
-            metric: "completed_cases";
+            metric: "completed_cases" | "accepted_deliverables" | "sla_achievement" | "throughput" | "defect_free_completion" | "rework_rate" | "median_cycle_minutes";
             /** Name */
             name: string;
             /**
@@ -1926,6 +2037,8 @@ export interface components {
             period_start: string;
             /** Process Id */
             process_id: string;
+            /** Required Skill */
+            required_skill?: string | null;
             /** Value */
             value: number;
         };
@@ -2515,6 +2628,43 @@ export interface operations {
             };
         };
     };
+    ask_api_v1_operations_organizations__org__analyst_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalystQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["JsonValue"];
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     analyst_api_v1_operations_organizations__org__analyst_query_post: {
         parameters: {
             query?: never;
@@ -2539,6 +2689,42 @@ export interface operations {
                     "application/json": {
                         [key: string]: components["schemas"]["JsonValue"];
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delegation_decision_api_v1_operations_organizations__org__assignments__assignment_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: string;
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegationDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assignment"];
                 };
             };
             /** @description Validation Error */
@@ -3045,7 +3231,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Person"] | components["schemas"]["Unit"] | components["schemas"]["Assignment"] | components["schemas"]["Process"] | components["schemas"]["SOP"] | components["schemas"]["Source"] | components["schemas"]["Investigation"] | components["schemas"]["Target"] | components["schemas"]["Scenario"];
+                "application/json": components["schemas"]["Person"] | components["schemas"]["Unit"] | components["schemas"]["Assignment"] | components["schemas"]["Process"] | components["schemas"]["SOP"] | components["schemas"]["Source"] | components["schemas"]["Investigation"] | components["schemas"]["Target"] | components["schemas"]["Scenario"] | components["schemas"]["CapacityAllocation"];
             };
         };
         responses: {
@@ -3115,7 +3301,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Person"] | components["schemas"]["Unit"] | components["schemas"]["Assignment"] | components["schemas"]["Process"] | components["schemas"]["SOP"] | components["schemas"]["Source"] | components["schemas"]["Investigation"] | components["schemas"]["Target"] | components["schemas"]["Scenario"];
+                "application/json": components["schemas"]["Person"] | components["schemas"]["Unit"] | components["schemas"]["Assignment"] | components["schemas"]["Process"] | components["schemas"]["SOP"] | components["schemas"]["Source"] | components["schemas"]["Investigation"] | components["schemas"]["Target"] | components["schemas"]["Scenario"] | components["schemas"]["CapacityAllocation"];
             };
         };
         responses: {
