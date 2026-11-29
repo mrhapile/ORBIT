@@ -32,6 +32,9 @@ import {
 } from "./api";
 import "./operations.css";
 import { OrganizationMap } from "./OrganizationMap";
+import { ProcessAnalytics } from "./ProcessAnalytics";
+import { AnalystConversation } from "./AnalystConversation";
+import { ProcedureEditor, WorkflowPreview } from "./ProcedureEditor";
 
 type View =
   | "overview"
@@ -78,6 +81,7 @@ const kinds = [
   "findings",
   "investigations",
   "targets",
+  "capacity",
   "scenarios",
 ] as const;
 type Kind = (typeof kinds)[number];
@@ -100,6 +104,11 @@ type FormValues = Record<
   | "relationship"
   | "valid_from"
   | "valid_until"
+  | "activity_id"
+  | "delegate_of"
+  | "approval_limit"
+  | "currency"
+  | "scope_id"
   | "activities"
   | "route"
   | "document"
@@ -108,6 +117,16 @@ type FormValues = Record<
   | "source_id"
   | "dataset"
   | "value"
+  | "metric"
+  | "effort_minutes_per_case"
+  | "required_skill"
+  | "daily_minutes"
+  | "occupied_minutes_per_day"
+  | "working_weekdays"
+  | "absences"
+  | "skills"
+  | "measure_from"
+  | "measure_until"
   | "period_start"
   | "period_end"
   | "assumptions"
@@ -496,8 +515,48 @@ function OperationalWorkspace({
   const save = async (kind: string, payload: unknown) => {
     await mutate(`/resources/${kind}`, payload);
   };
+  const caseIds = new Set(
+    data.cases.filter((row) => row.data.process_id === processId).map((row) => row.id),
+  );
+  const findingIds = new Set(
+    data.findings.filter((row) => row.data.process_id === processId).map((row) => row.id),
+  );
+  const relatedEvents = data.events.filter(
+    (event) =>
+      Array.isArray(event.data.case_ids) &&
+      event.data.case_ids.some((id) => caseIds.has(String(id))),
+  );
+  const sourceIds = new Set([
+    ...data.cases.filter((row) => caseIds.has(row.id)).map((row) => row.data.source_id),
+    ...relatedEvents.map((row) => row.data.source_id),
+  ]);
   const scoped = (kind: Kind) =>
-    data[kind].filter((row) => !processId || row.data.process_id === processId);
+    data[kind].filter((row) => {
+      if (!processId) return true;
+      switch (kind) {
+        case "people":
+        case "units":
+          return true;
+        case "processes":
+          return row.id === processId;
+        case "assignments":
+          return row.data.scope_id === processId || row.data.process_id === processId;
+        case "investigations":
+          return findingIds.has(String(row.data.finding_id));
+        case "events":
+          return relatedEvents.includes(row);
+        case "sources":
+        case "evidence":
+        case "reviews":
+          return sourceIds.has(kind === "sources" ? row.id : row.data.source_id);
+        default:
+          return row.data.process_id === processId;
+      }
+    });
+  const isCurrentFinding = (row: RecordItem) =>
+    ["active", "under_investigation", "reopened", "stale"].includes(
+      String(row.data.lifecycle ?? "active"),
+    );
   const can = (permission: string) => permissions.includes(permission);
   const processField: Field = {
     name: "process_id",
@@ -505,6 +564,18 @@ function OperationalWorkspace({
     options: entries(data.processes),
     initial: processId,
   };
+  const activityOptions = data.sops
+    .filter((sop) => !processId || sop.data.process_id === processId)
+    .flatMap((sop) => {
+      const activities = sop.data.activities;
+      if (!Array.isArray(activities)) return [];
+      return activities.flatMap((activity) =>
+        activity && typeof activity === "object" && "id" in activity
+          ? [{ value: String(activity.id), label: `${activity.id} · ${sop.data.name}` }]
+          : [],
+      );
+    });
+  const personOptions = entries(data.people);
   async function startAnalysis(id: string) {
     const job = await mutate<{ job_id: string }>(`/processes/${id}/analyze`, {});
     setJobId(job.job_id);
@@ -514,12 +585,25 @@ function OperationalWorkspace({
     setResult(null);
   }
   const latestByCase = new Map<string, RecordItem>();
-  for (const row of scoped("analyses")) latestByCase.set(text(row.data.case_id), row);
+  for (const row of scoped("analyses")) {
+    const id = text(row.data.case_id);
+    const previous = latestByCase.get(id);
+    if (!previous || Date.parse(text(row.data.cutoff)) >= Date.parse(text(previous.data.cutoff))) {
+      latestByCase.set(id, row);
+    }
+  }
+  const references = new Map(
+    [...data.people, ...data.sops, ...data.cases, ...data.findings].map((row) => [
+      row.id,
+      text(row.data.name ?? row.data.external_id ?? row.data.description ?? row.id),
+    ]),
+  );
   const rows = (kind: Kind, columns: [string, string][]) => (
     <ResourceTable
       timezone={organization?.timezone}
       rows={scoped(kind)}
       columns={columns}
+      references={references}
       onSelect={(row) => {
         void inspect(row);
       }}
@@ -657,6 +741,12 @@ function OperationalWorkspace({
               </button>
             </p>
           )}
+          {result != null && !detail && (
+            <section className="orbit-card" aria-live="polite">
+              <h2>Evidence-grounded result</h2>
+              <AssessmentResult result={result} />
+            </section>
+          )}
           {!orgId ? (
             <Editor
               title="Establish your organizational workspace"
@@ -691,7 +781,11 @@ function OperationalWorkspace({
                           : `${text(metrics.median_elapsed_minutes)} min`,
                         "Completed cases only",
                       ],
-                      ["Findings", data.findings.length, "Evidence-linked assessments"],
+                      [
+                        "Current findings",
+                        metrics.current_findings ?? 0,
+                        "Evidence-linked assessments",
+                      ],
                     ].map(([label, value, hint]) => (
                       <article className="orbit-stat" key={text(label)}>
                         <span>{text(label)}</span>
@@ -775,7 +869,7 @@ function OperationalWorkspace({
                   <section className="orbit-card">
                     <h2>Recent findings</h2>
                     <FindingCards
-                      rows={data.findings.slice(-6)}
+                      rows={scoped("findings").filter(isCurrentFinding).slice(-6)}
                       onSelect={(row) => {
                         switchView("investigations");
                         setDetail(row);
@@ -895,6 +989,11 @@ function OperationalWorkspace({
                       />
                     )}
                   </section>
+                  <ProcessAnalytics
+                    metrics={metrics}
+                    procedures={scoped("sops")}
+                    processId={processId}
+                  />
                   {can("sop") && (
                     <Editor
                       title="Define a process"
@@ -912,13 +1011,6 @@ function OperationalWorkspace({
                       }}
                     />
                   )}
-                  <section className="orbit-card">
-                    <h2>Observed process variants</h2>
-                    <pre>{pretty(metrics.variants ?? [])}</pre>
-                    <p className="orbit-muted">
-                      Observed transitions describe sequence, not causal dependency.
-                    </p>
-                  </section>
                 </>
               )}
               {view === "ownership" && (
@@ -938,7 +1030,9 @@ function OperationalWorkspace({
                     </button>
                     {rows("assignments", [
                       ["relationship", "Relationship"],
-                      ["person_id", "Person reference"],
+                      ["person_id", "Person"],
+                      ["activity_id", "Activity scope"],
+                      ["approval_limit", "Approval limit"],
                       ["valid_from", "Valid from"],
                       ["valid_until", "Valid until"],
                       ["status", "Review status"],
@@ -950,6 +1044,14 @@ function OperationalWorkspace({
                       fields={[
                         processField,
                         { name: "person_id", label: "Person", options: entries(data.people) },
+                        {
+                          name: "activity_id",
+                          label: "Activity scope (optional)",
+                          options: [
+                            ...new Map(activityOptions.map((item) => [item.value, item])).values(),
+                          ],
+                          required: false,
+                        },
                         {
                           name: "relationship",
                           label: "Responsibility",
@@ -976,15 +1078,72 @@ function OperationalWorkspace({
                           label: "Valid until (optional, with offset)",
                           required: false,
                         },
+                        {
+                          name: "delegate_of",
+                          label: "Delegate an existing grant (optional)",
+                          options: data.assignments
+                            .filter((row) => row.data.status === "approved")
+                            .map((row) => ({
+                              value: row.id,
+                              label: `${personOptions.find((p) => p.value === row.data.person_id)?.label ?? "Person"} · ${readable(row.data.relationship)}`,
+                            })),
+                          required: false,
+                        },
+                        {
+                          name: "approval_limit",
+                          label: "Approval limit (optional)",
+                          type: "number",
+                          required: false,
+                        },
+                        {
+                          name: "currency",
+                          label: "Currency code for approval limit",
+                          required: false,
+                        },
                       ]}
                       onSave={async (v) => {
-                        const { process_id, ...rest } = v;
+                        const {
+                          process_id,
+                          activity_id,
+                          delegate_of,
+                          approval_limit,
+                          currency,
+                          ...rest
+                        } = v;
                         await save("assignments", {
                           ...rest,
                           scope_id: process_id,
                           valid_until: v.valid_until || null,
+                          activity_id: activity_id || null,
+                          delegate_of: delegate_of || null,
+                          approval_limit: approval_limit ? Number(approval_limit) : null,
+                          currency: currency ? currency.toUpperCase() : null,
                         });
                       }}
+                    />
+                  )}
+                  {can("structure") && (
+                    <Editor
+                      title="Record a reporting relationship"
+                      submitLabel="Save reporting relationship"
+                      fields={[
+                        { name: "person_id", label: "Reporting person", options: personOptions },
+                        { name: "scope_id", label: "Reports to person", options: personOptions },
+                        {
+                          name: "relationship",
+                          label: "Reporting relationship",
+                          options: [
+                            { value: "reports_to", label: "Direct reporting" },
+                            { value: "functional_reporting", label: "Functional reporting" },
+                          ],
+                        },
+                        {
+                          name: "valid_from",
+                          label: "Reporting effective from",
+                          initial: new Date().toISOString(),
+                        },
+                      ]}
+                      onSave={(values) => save("assignments", values)}
                     />
                   )}
                 </>
@@ -1205,7 +1364,18 @@ function OperationalWorkspace({
                     <section className="orbit-card">
                       <h2>Validated import preview</h2>
                       <p>No operational records are published until confirmation.</p>
-                      <pre>{pretty(preview.data)}</pre>
+                      <dl className="orbit-record-fields">
+                        {(["cases", "events", "people", "sops"] as const).map((kind) => {
+                          const values = preview.data[kind];
+                          if (!Array.isArray(values)) return null;
+                          return (
+                            <div key={kind}>
+                              <dt>{kind}</dt>
+                              <dd>{values.length}</dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
                       <button
                         className="orbit-primary"
                         onClick={() => {
@@ -1259,6 +1429,7 @@ function OperationalWorkspace({
                       onSelect={(row) => {
                         void inspect(row);
                       }}
+                      references={references}
                     />
                   </section>
                 </>
@@ -1266,20 +1437,27 @@ function OperationalWorkspace({
               {view === "investigations" && (
                 <>
                   <section className="orbit-card">
-                    <h2>Evidence-backed findings</h2>
+                    <h2>Current evidence-backed findings</h2>
                     <FindingCards
-                      rows={scoped("findings")}
+                      rows={scoped("findings").filter(isCurrentFinding)}
                       onSelect={(row) => {
                         void inspect(row);
                       }}
                     />
                   </section>
                   <section className="orbit-card">
+                    <h2>Historical findings</h2>
+                    <FindingCards
+                      rows={scoped("findings").filter((row) => !isCurrentFinding(row))}
+                      onSelect={inspect}
+                    />
+                  </section>
+                  <section className="orbit-card">
                     <h2>Investigation history</h2>
                     {rows("investigations", [
-                      ["finding_id", "Finding reference"],
+                      ["finding_id", "Finding"],
                       ["status", "Status"],
-                      ["rationale", "Review rationale"],
+                      ["resolution_owner_id", "Resolution owner"],
                     ])}
                   </section>
                 </>
@@ -1290,7 +1468,8 @@ function OperationalWorkspace({
                     <h2>Target versus actual</h2>
                     {rows("targets", [
                       ["name", "Target"],
-                      ["value", "Completed cases"],
+                      ["metric", "Outcome"],
+                      ["value", "Target value"],
                       ["period_start", "Period start"],
                       ["period_end", "Period end"],
                     ])}
@@ -1301,7 +1480,34 @@ function OperationalWorkspace({
                       fields={[
                         processField,
                         { name: "name", label: "Target name" },
-                        { name: "value", label: "Completed case target", type: "number" },
+                        {
+                          name: "metric",
+                          label: "Target outcome",
+                          initial: "completed_cases",
+                          options: (
+                            [
+                              ["completed_cases", "Completed cases"],
+                              ["accepted_deliverables", "Accepted deliverables"],
+                              ["sla_achievement", "SLA achievement (%)"],
+                              ["throughput", "Completed cases per day"],
+                              ["defect_free_completion", "Defect-free completions"],
+                              ["rework_rate", "Rework rate (%)"],
+                              ["median_cycle_minutes", "Median cycle time (minutes)"],
+                            ] as const
+                          ).map(([value, label]) => ({ value, label })),
+                        },
+                        { name: "value", label: "Target value", type: "number" },
+                        {
+                          name: "required_skill",
+                          label: "Required skill (optional)",
+                          required: false,
+                        },
+                        {
+                          name: "effort_minutes_per_case",
+                          label: "Planned effort per case in minutes",
+                          type: "number",
+                          required: false,
+                        },
                         {
                           name: "period_start",
                           label: "Period start (with timezone)",
@@ -1316,7 +1522,75 @@ function OperationalWorkspace({
                         },
                       ]}
                       onSave={async (v) => {
-                        await save("targets", { ...v, value: Number(v.value) });
+                        await save("targets", {
+                          ...v,
+                          value: Number(v.value),
+                          required_skill: v.required_skill || null,
+                          effort_minutes_per_case: v.effort_minutes_per_case
+                            ? Number(v.effort_minutes_per_case)
+                            : null,
+                        });
+                      }}
+                    />
+                  )}
+                  <section className="orbit-card">
+                    <h2>Resource availability</h2>
+                    {rows("capacity", [
+                      ["valid_from", "From"],
+                      ["valid_until", "Through"],
+                      ["daily_minutes", "Daily minutes"],
+                      ["occupied_minutes_per_day", "Already committed"],
+                      ["skills", "Skills"],
+                    ])}
+                  </section>
+                  {can("structure") && (
+                    <Editor
+                      title="Plan resource availability"
+                      submitLabel="Save availability"
+                      fields={[
+                        processField,
+                        { name: "person_id", label: "Allocated person", options: personOptions },
+                        { name: "valid_from", label: "Availability from", type: "date" },
+                        { name: "valid_until", label: "Availability through", type: "date" },
+                        {
+                          name: "daily_minutes",
+                          label: "Daily capacity in minutes",
+                          type: "number",
+                        },
+                        {
+                          name: "occupied_minutes_per_day",
+                          label: "Committed minutes per day",
+                          type: "number",
+                          initial: "0",
+                        },
+                        {
+                          name: "working_weekdays",
+                          label: "Working weekdays (Monday = 1)",
+                          initial: "1,2,3,4,5",
+                        },
+                        {
+                          name: "absences",
+                          label: "Absence dates (comma-separated YYYY-MM-DD)",
+                          required: false,
+                        },
+                        { name: "skills", label: "Skills (comma-separated)", required: false },
+                      ]}
+                      onSave={async (v) => {
+                        const entries = (value: string) =>
+                          value
+                            .split(",")
+                            .map((part) => part.trim())
+                            .filter(Boolean);
+                        await save("capacity", {
+                          ...v,
+                          daily_minutes: Number(v.daily_minutes),
+                          occupied_minutes_per_day: Number(v.occupied_minutes_per_day),
+                          working_weekdays: entries(v.working_weekdays).map(
+                            (day) => Number(day) - 1,
+                          ),
+                          absences: entries(v.absences),
+                          skills: entries(v.skills),
+                        });
                       }}
                     />
                   )}
@@ -1327,8 +1601,8 @@ function OperationalWorkspace({
                   <section className="orbit-card">
                     <h2>Conditional improvement scenarios</h2>
                     <p className="orbit-muted">
-                      Scenarios preserve mandatory controls. Estimated waiting reductions are
-                      conditional and do not represent labor or financial savings.
+                      Waiting reductions are conditional. Review the control assessment before
+                      applying a change.
                     </p>
                     {rows("scenarios", [
                       ["name", "Scenario"],
@@ -1355,11 +1629,30 @@ function OperationalWorkspace({
                           label: "Intervention and assumptions",
                           type: "textarea",
                         },
+                        {
+                          name: "resolution_owner_id",
+                          label: "Measurement owner",
+                          options: personOptions,
+                          required: false,
+                        },
+                        {
+                          name: "measure_from",
+                          label: "Measurement start (timestamp with offset)",
+                          required: false,
+                        },
+                        {
+                          name: "measure_until",
+                          label: "Measurement end (timestamp with offset)",
+                          required: false,
+                        },
                       ]}
                       onSave={async (v) => {
                         await save("scenarios", {
                           ...v,
                           reduction_fraction: Number(v.reduction_fraction),
+                          resolution_owner_id: v.resolution_owner_id || null,
+                          measure_from: v.measure_from || null,
+                          measure_until: v.measure_until || null,
                         });
                       }}
                     />
@@ -1378,6 +1671,19 @@ function OperationalWorkspace({
                       an external model.
                     </p>
                   </section>
+                  <AnalystConversation
+                    key={processId}
+                    path={path}
+                    processId={processId}
+                    inspectEvidence={async (citation) => {
+                      const record = await request<RecordItem>(
+                        `${path}/resources/events/${encodeURIComponent(citation)}`,
+                        { signal: controller.current.signal },
+                      );
+                      await inspect(record);
+                      return record;
+                    }}
+                  />
                   <Editor
                     title="Explore an operational question"
                     submitLabel="Get grounded answer"
@@ -1529,12 +1835,6 @@ function OperationalWorkspace({
                   )}
                 </>
               )}
-              {result != null && (
-                <section className="orbit-card">
-                  <h2>Evidence-grounded result</h2>
-                  <pre>{pretty(result)}</pre>
-                </section>
-              )}
             </>
           )}
           <footer className="orbit-content-footer">
@@ -1562,12 +1862,17 @@ function OperationalWorkspace({
             <p className="orbit-eyebrow">{readable(detail.kind)}</p>
             <h2>
               {text(
-                detail.data.name ?? detail.data.external_id ?? detail.data.kind ?? "Record detail",
+                detail.data.name ??
+                  detail.data.external_id ??
+                  (detail.kind === "investigations"
+                    ? references.get(text(detail.data.finding_id))
+                    : null) ??
+                  detail.data.kind ??
+                  "Record detail",
               )}
             </h2>
-            <p className="orbit-muted">Internal reference: {detail.id}</p>
-            <RecordDetail record={detail} data={data} />
-            {["sops", "assignments", "targets", "scenarios", "investigations"].includes(
+            <RecordDetail record={detail} data={data} timezone={organization?.timezone ?? "UTC"} />
+            {["sops", "assignments", "targets", "scenarios", "investigations", "findings"].includes(
               detail.kind,
             ) && (
               <button
@@ -1582,31 +1887,77 @@ function OperationalWorkspace({
                 View version history
               </button>
             )}
-            {((detail.kind === "sops" && detail.data.status === "draft" && can("sop")) ||
-              (["people", "units", "assignments", "processes"].includes(detail.kind) &&
-                can("structure"))) && (
-              <Editor
-                key={detail.id + "edit"}
-                title="Edit validated record"
-                submitLabel="Save changes"
-                fields={[
-                  {
-                    name: "document",
-                    label: "Structured record JSON",
-                    type: "textarea",
-                    initial: pretty(detail.data),
-                  },
-                ]}
-                onSave={async (values) => {
-                  const updated = await request<RecordItem>(
-                    `${path}/resources/${detail.kind}/${detail.id}`,
-                    { method: "PUT", body: values.document, signal: controller.current.signal },
-                  );
+            {detail.kind === "assignments" &&
+              Boolean(detail.data.delegate_of) &&
+              detail.data.status !== "revoked" && (
+                <Editor
+                  title="Delegation decision"
+                  submitLabel="Record delegation decision"
+                  fields={[
+                    {
+                      name: "action",
+                      label: "Delegation action",
+                      options:
+                        detail.data.status === "proposed"
+                          ? [
+                              { value: "accept", label: "Accept" },
+                              { value: "revoke", label: "Revoke" },
+                            ]
+                          : [{ value: "revoke", label: "Revoke" }],
+                    },
+                    { name: "rationale", label: "Delegation rationale", type: "textarea" },
+                  ]}
+                  onSave={async (values) => {
+                    const updated = await mutate<RecordItem["data"]>(
+                      `/assignments/${detail.id}/decision`,
+                      values,
+                    );
+                    setDetail({ ...detail, data: updated });
+                  }}
+                />
+              )}
+            {detail.kind === "sops" && detail.data.status === "draft" && can("sop") && (
+              <ProcedureEditor
+                key={detail.id}
+                procedure={detail.data as unknown as SOP}
+                onSave={async (procedure) => {
+                  const updated = await request<RecordItem>(`${path}/resources/sops/${detail.id}`, {
+                    method: "PUT",
+                    body: JSON.stringify(procedure),
+                    signal: controller.current.signal,
+                  });
                   setDetail(updated);
                   refresh();
                 }}
               />
             )}
+            {detail.kind === "sops" && detail.data.status !== "draft" && (
+              <WorkflowPreview procedure={detail.data as unknown as SOP} />
+            )}
+            {["people", "units", "assignments", "processes"].includes(detail.kind) &&
+              can("structure") && (
+                <Editor
+                  key={detail.id + "edit"}
+                  title="Edit validated record"
+                  submitLabel="Save changes"
+                  fields={[
+                    {
+                      name: "document",
+                      label: "Structured record JSON",
+                      type: "textarea",
+                      initial: pretty(detail.data),
+                    },
+                  ]}
+                  onSave={async (values) => {
+                    const updated = await request<RecordItem>(
+                      `${path}/resources/${detail.kind}/${detail.id}`,
+                      { method: "PUT", body: values.document, signal: controller.current.signal },
+                    );
+                    setDetail(updated);
+                    refresh();
+                  }}
+                />
+              )}
             {detail.kind === "reviews" && detail.data.status === "pending" && can("review") && (
               <Editor
                 title="Review extraction proposal"
@@ -1805,6 +2156,32 @@ function OperationalWorkspace({
                 Evaluate against evidence <ArrowUpRight size={16} />
               </button>
             )}
+            {detail.kind === "scenarios" &&
+              can("resolve") &&
+              ["draft", "reviewed"].includes(String(detail.data.status)) && (
+                <Editor
+                  title="Improvement decision"
+                  submitLabel="Record improvement decision"
+                  fields={[
+                    {
+                      name: "status",
+                      label: "Decision",
+                      options: [
+                        detail.data.status === "draft" ? "reviewed" : "approved",
+                        "rejected",
+                      ].map((value) => ({ value, label: readable(value) })),
+                    },
+                    { name: "rationale", label: "Decision rationale", type: "textarea" },
+                  ]}
+                  onSave={async (values) => {
+                    const updated = await mutate<RecordItem["data"]>(
+                      `/scenarios/${detail.id}/decision`,
+                      values,
+                    );
+                    setDetail({ ...detail, data: updated });
+                  }}
+                />
+              )}
             {detail.kind === "cases" && (
               <section>
                 <h3>Observed event timeline</h3>
@@ -1822,7 +2199,9 @@ function OperationalWorkspace({
                       <span>
                         {text(event.data.activity)} · {text(event.data.lifecycle)}
                       </span>
-                      <small>{text(event.data.occurred_at)}</small>
+                      <small>
+                        {localTime(event.data.occurred_at, organization?.timezone ?? "UTC")}
+                      </small>
                       <span className="orbit-badge">{text(event.data.evidence_class)}</span>
                     </button>
                   ))}
@@ -1836,16 +2215,71 @@ function OperationalWorkspace({
   );
 }
 
+function AssessmentResult({ result }: { result: unknown }) {
+  if (
+    !result ||
+    typeof result !== "object" ||
+    Array.isArray(result) ||
+    (!("achievable_range" in result) && !("control_assessment" in result))
+  ) {
+    return <pre>{pretty(result)}</pre>;
+  }
+  const data = result as Record<string, unknown>;
+  const entries =
+    "achievable_range" in data
+      ? [
+          ["Management target", data.target],
+          ["Actual", data.actual],
+          ["Estimated achievable range", data.achievable_range],
+          ["Historical baseline range", data.historical_range],
+          ["Available minutes", data.available_capacity_minutes],
+          ["Actual sample", data.sample_size],
+          ["Historical sample", data.historical_sample_size],
+          ["Planning gap", data.planning_gap],
+          ["Execution gap", data.execution_gap],
+        ]
+      : [
+          ["Eligible cases", data.eligible_cases],
+          ["Baseline cases", data.baseline_cases],
+          ["Baseline stage waiting (minutes)", data.baseline_waiting_minutes],
+          ["Conditional reduction (minutes)", data.conditional_waiting_reduction_minutes],
+          ["Control assessment", readable(data.control_assessment)],
+        ];
+  return (
+    <>
+      <span className="orbit-badge">{readable(data.status)}</span>
+      <dl className="orbit-record-fields orbit-assessment-metrics">
+        {entries.map(([label, value]) => (
+          <div key={String(label)}>
+            <dt>{String(label)}</dt>
+            <dd>{Array.isArray(value) ? value.join(" to ") : text(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {typeof data.assumptions === "string" && data.assumptions && <p>{data.assumptions}</p>}
+      {Array.isArray(data.limitations) && (
+        <ul>
+          {data.limitations.map((limitation) => (
+            <li key={String(limitation)}>{String(limitation)}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function ResourceTable({
   rows,
   columns,
   onSelect,
   timezone = "UTC",
+  references,
 }: {
   rows: RecordItem[];
   columns: [string, string][];
   onSelect: (row: RecordItem) => void;
   timezone?: string;
+  references?: Map<string, string>;
 }) {
   const [page, setPage] = useState(0);
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 20) - 1));
@@ -1873,8 +2307,10 @@ function ResourceTable({
                         key,
                       ) ? (
                       localTime(row.data[key], timezone)
+                    ) : key === "approval_limit" && typeof row.data[key] === "number" ? (
+                      [text(row.data[key]), row.data.currency].filter(Boolean).join(" ")
                     ) : (
-                      text(row.data[key])
+                      (references?.get(text(row.data[key])) ?? text(row.data[key]))
                     )}
                   </td>
                 ))}
@@ -1922,7 +2358,8 @@ function FindingCards({
           <span>
             <strong>{text(row.data.description)}</strong>
             <small>
-              {readable(row.data.classification)} · {readable(row.data.kind)}
+              {readable(row.data.classification)} · {readable(row.data.kind)} ·{" "}
+              {readable(row.data.lifecycle ?? "active")}
             </small>
           </span>
           <ArrowUpRight size={17} />
@@ -1950,42 +2387,116 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
     </div>
   );
 }
-function RecordDetail({ record, data }: { record: RecordItem; data: Data }) {
+const detailFields: Record<string, string[]> = {
+  sops: ["status", "version", "trigger", "completion", "effective_from", "rationale"],
+  cases: ["status", "process_id", "sop_id", "opened_at", "authorization"],
+  events: [
+    "activity",
+    "lifecycle",
+    "occurred_at",
+    "actor_id",
+    "source_id",
+    "evidence_class",
+    "verification_status",
+    "source_record",
+  ],
+  findings: [
+    "classification",
+    "lifecycle",
+    "severity",
+    "description",
+    "expected",
+    "observed",
+    "uncertainty",
+    "next_action",
+  ],
+  investigations: ["status", "resolution_owner_id", "rationale", "hypotheses", "corrective_action"],
+  scenarios: [
+    "activity",
+    "reduction_fraction",
+    "assumptions",
+    "status",
+    "resolution_owner_id",
+    "measure_from",
+    "measure_until",
+  ],
+  targets: ["metric", "value", "period_start", "period_end", "owner_id", "assumptions"],
+  evidence: ["title", "evidence_class", "occurred_at", "content"],
+};
+
+function RecordDetail({
+  record,
+  data,
+  timezone,
+}: {
+  record: RecordItem;
+  data: Data;
+  timezone: string;
+}) {
+  const fields = detailFields[record.kind];
+  const names: Record<string, RecordItem[]> = {
+    resolution_owner_id: data.people,
+    owner_id: data.people,
+    actor_id: data.people,
+    process_id: data.processes,
+    sop_id: data.sops,
+    source_id: data.sources,
+  };
+  const evidenceIds = record.data.evidence_ids;
   return (
     <>
       <dl className="orbit-record-fields">
-        {Object.entries(record.data)
-          .filter(([key]) => !["id", "organization_id"].includes(key))
-          .map(([key, value]) => (
+        {(fields ?? Object.keys(record.data)).map((key) => {
+          const value = record.data[key];
+          if (
+            ["id", "organization_id"].includes(key) ||
+            value == null ||
+            value === "" ||
+            (Array.isArray(value) && !value.length)
+          )
+            return null;
+          const named = names[key]?.find((row) => row.id === value)?.data.name;
+          let formatted = text(named ?? value);
+          if (Array.isArray(value)) formatted = value.map(text).join(", ");
+          else if (
+            /(_at$|effective_from|measure_from|measure_until|period_start|period_end)/.test(key)
+          )
+            formatted = localTime(value, timezone);
+          else if (key === "reduction_fraction" && typeof value === "number")
+            formatted = value * 100 + "%";
+          else if (key === "classification" || (key === "lifecycle" && record.kind === "findings"))
+            formatted = readable(value);
+          return (
             <div key={key}>
-              <dt>{readable(key)}</dt>
-              <dd>
-                {typeof value === "object" && value !== null ? (
-                  <pre>{pretty(value)}</pre>
-                ) : (
-                  text(value)
-                )}
-              </dd>
+              <dt>{readable(key.replace(/_id$/, ""))}</dt>
+              <dd>{formatted}</dd>
             </div>
-          ))}
+          );
+        })}
       </dl>
-      {Array.isArray(record.data.evidence_ids) && (
-        <div>
+      {Array.isArray(evidenceIds) && evidenceIds.length > 0 && (
+        <section className="orbit-supporting-evidence">
           <h3>Supporting evidence</h3>
-          {record.data.evidence_ids.map((id) => {
+          {evidenceIds.map((id) => {
             const event = data.events.find((e) => e.id === id);
             return (
               <details key={text(id)}>
                 <summary>
                   {event
-                    ? `${text(event.data.activity)} · ${text(event.data.occurred_at)}`
+                    ? `${text(event.data.activity)} · ${text(event.data.lifecycle)} · ${localTime(event.data.occurred_at, timezone)}`
                     : "Evidence unavailable"}
                 </summary>
-                {event && <pre>{pretty(event.data)}</pre>}
+                {event && <p>{text(event.data.source_record)}</p>}
               </details>
             );
           })}
-        </div>
+        </section>
+      )}
+      {fields && (
+        <details className="orbit-technical">
+          <summary>Record metadata</summary>
+          <pre>{pretty(record.data)}</pre>
+        </details>
       )}
     </>
   );

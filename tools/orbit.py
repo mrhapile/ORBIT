@@ -189,8 +189,8 @@ def seed(service: OperationsService, user: str) -> list[str]:
                     name="Reduce waiting before second stage",
                     activity=activities[1],
                     reduction_fraction=0.25,
-                    assumptions="Assume scheduling reduces eligible waiting 25%; "
-                    "controls preserved",
+                    assumptions="Assume scheduling reduces eligible waiting by 25%. "
+                    "Review the effect on controls.",
                 ),
             )
             created.append(org.id)
@@ -206,10 +206,20 @@ def main() -> None:
         type=Path,
         default=Path(os.environ.get("ORBIT_OPERATIONS_DB", "data/operations/orbit.sqlite")),
     )
+    parser.add_argument(
+        "--showcase", action="store_true", help="Seed three historical demo workspaces"
+    )
+    parser.add_argument(
+        "--communications",
+        action="store_true",
+        help="Add synthetic communication and review fixtures to the showcase",
+    )
     parser.add_argument("--username", default="owner")
     parser.add_argument("--backup", type=Path)
     parser.add_argument("--write-local-config", action="store_true")
     args = parser.parse_args()
+    if (args.showcase and args.command != "seed") or (args.communications and not args.showcase):
+        parser.error("--showcase requires seed and --communications requires --showcase")
     if args.command == "restore":
         if args.backup is None or args.database.exists():
             parser.error(
@@ -253,7 +263,13 @@ def main() -> None:
             account = repository.user(args.username)
             if account is None:
                 parser.error("Provision the owner first")
-            print(f"Seeded {len(seed(service, account[0]))} explicitly synthetic organizations.")
+            if args.showcase:
+                from tools.orbit_showcase import seed_showcase
+
+                orgs = seed_showcase(service, account[0], communications=args.communications)
+            else:
+                orgs = seed(service, account[0])
+            print(f"Seeded {len(orgs)} explicitly synthetic organizations.")
         elif args.command == "worker-once":
             print("Processed one job." if service.work_once("cli-worker") else "No eligible jobs.")
         elif args.command == "backup":

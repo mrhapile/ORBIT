@@ -2,11 +2,13 @@
 
 import hashlib
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
+from math import ceil
 from statistics import median
 
 from pydantic import JsonValue
 
+from continuum.domain.operations.authority import APPROVAL_RELATIONSHIPS, effective_authority
 from continuum.domain.operations.models import (
     SOP,
     Analysis,
@@ -33,14 +35,37 @@ def validate_sop(sop: SOP) -> list[str]:
         referenced.update((before, after))
         if before == after:
             issues.append("Self-referential constraint requires review")
+    successors: dict[str, set[str]] = defaultdict(set)
+    incoming: Counter[str] = Counter()
+    for before, after in sop.precedence:
+        if after not in successors[before]:
+            successors[before].add(after)
+            incoming[after] += 1
+    pending = [node for node in referenced if not incoming[node]]
+    visited = 0
+    while pending:
+        node = pending.pop()
+        visited += 1
+        for after in successors[node]:
+            incoming[after] -= 1
+            if incoming[after] == 0:
+                pending.append(after)
+    if visited < len(referenced):
+        issues.append("Strict precedence constraints contain a cycle")
     for alternative in sop.alternatives:
         referenced.update(alternative.route)
         controls = {a.id for a in sop.activities if a.control}
         if not controls.issubset(alternative.route):
             issues.append(f"Alternative {alternative.name} omits mandatory controls")
+        alternative_counts = Counter(alternative.route)
+        for activity in sop.activities:
+            if alternative_counts[activity.id] > 1 and not activity.repeat_allowed:
+                issues.append(f"Unconfigured repetition in alternative: {activity.id}")
     if referenced - known:
         issues.append("Invalid activity reference")
-    if sop.route and any(a.required and a.id not in sop.route for a in sop.activities):
+    if sop.route and any(
+        (a.required or a.control) and a.id not in sop.route for a in sop.activities
+    ):
         issues.append("Required activity unreachable from standard route")
     counts = Counter(sop.route)
     for activity in sop.activities:
@@ -49,6 +74,29 @@ def validate_sop(sop: SOP) -> list[str]:
         if activity.control and not activity.evidence_requirement.strip():
             issues.append(f"Missing evidence requirement: {activity.id}")
     return issues
+
+
+def matches_route(sequence: list[str], route: list[str], sop: SOP) -> bool:
+    """Allow omitted optional steps and consecutive repeats only when configured."""
+    if sequence == route:
+        return True
+    activities = {activity.id: activity for activity in sop.activities}
+    reachable = {0}
+    for activity_id in route:
+        activity = activities.get(activity_id)
+        if activity is None:
+            return False
+        following = set(reachable) if not activity.required and not activity.control else set()
+        for cursor in reachable:
+            while cursor < len(sequence) and sequence[cursor] == activity_id:
+                cursor += 1
+                following.add(cursor)
+                if not activity.repeat_allowed:
+                    break
+        if not following:
+            return False
+        reachable = following
+    return len(sequence) in reachable
 
 
 def minutes(start: datetime, end: datetime) -> float:
@@ -207,9 +255,10 @@ def reconstruct(
     if sop is not None:
         defined = {a.id: a for a in sop.activities}
         present = {i.activity for i in valid}
+        authority_registry = {assignment.id: assignment for assignment in assignments}
         confident_absence = completed and complete_logging and not uncertain
         for activity in sop.activities:
-            if activity.required and activity.id not in present:
+            if (activity.required or activity.control) and activity.id not in present:
                 emit(
                     "missing_control" if activity.control else "missing_activity",
                     "confirmed_violation" if confident_absence else "evidence_gap",
@@ -239,28 +288,54 @@ def reconstruct(
                             expected=f"≤ {activity.sla_minutes} minutes",
                         )
                 if activity.approval and instance.complete is not None:
-                    authority = [
+                    scoped = [
                         a
                         for a in assignments
-                        if a.person_id == instance.actor_id
-                        and a.scope_id in {sop.process_id, activity.id}
-                        and a.relationship in {"approver", "decision_authority"}
-                        and a.effective(instance.complete)
+                        if a.scope_id == sop.process_id
+                        and a.activity_id in {None, activity.id}
+                        and a.relationship in APPROVAL_RELATIONSHIPS
                     ]
-                    if not authority:
-                        configured = any(
-                            a.scope_id in {sop.process_id, activity.id}
-                            and a.relationship in {"approver", "decision_authority"}
-                            for a in assignments
+                    effective = [
+                        a
+                        for a in scoped
+                        if a.person_id == instance.actor_id
+                        and effective_authority(a, authority_registry, instance.complete)
+                    ]
+                    amount = case.attributes.get("approval_amount")
+                    currency = case.attributes.get("currency")
+                    known_amount = (
+                        isinstance(amount, (int, float))
+                        and not isinstance(amount, bool)
+                        and amount >= 0
+                    )
+                    if not any(
+                        a.approval_limit is None
+                        or (
+                            known_amount
+                            and isinstance(amount, (int, float))
+                            and isinstance(currency, str)
+                            and currency == a.currency
+                            and amount <= a.approval_limit
+                        )
+                        for a in effective
+                    ):
+                        incomplete_limit = bool(effective) and (
+                            not known_amount
+                            or not isinstance(currency, str)
+                            or any(a.currency is None for a in effective)
                         )
                         emit(
                             "approval_authority",
                             "confirmed_violation"
-                            if configured and instance.actor_id
+                            if scoped and instance.actor_id and not incomplete_limit
                             else "investigation_required",
                             f"No effective recorded approval authority: {activity.name}",
                             instance.evidence_ids,
-                            uncertainty="Recorded participation does not establish authority",
+                            uncertainty=(
+                                "Approval amount or currency is unknown"
+                                if incomplete_limit
+                                else "Recorded participation does not establish authority"
+                            ),
                         )
         for unexpected_activity in set(sequence) - defined.keys():
             emit(
@@ -269,9 +344,9 @@ def reconstruct(
                 f"Activity outside approved definition: {unexpected_activity}",
                 evidence,
             )
-        if completed and sop.route and sequence != sop.route:
+        if completed and sop.route and not matches_route(sequence, sop.route, sop):
             authorized = any(
-                sequence == alt.route and case.authorization == alt.authorization
+                matches_route(sequence, alt.route, sop) and case.authorization == alt.authorization
                 for alt in sop.alternatives
             )
             if parallel:
@@ -357,23 +432,70 @@ def reconstruct(
     )
 
 
+def p90(values: list[float]) -> float | None:
+    return sorted(values)[ceil(len(values) * 0.9) - 1] if values else None
+
+
 def aggregate(analyses: list[Analysis]) -> dict[str, JsonValue]:
     elapsed = sorted(a.elapsed_minutes for a in analyses if a.elapsed_minutes is not None)
+    waiting = [a.total_waiting_minutes for a in analyses if a.completed]
+    ages = [a.observed_age_minutes for a in analyses if a.observed_age_minutes is not None]
     variants: dict[tuple[str, ...], list[Analysis]] = defaultdict(list)
     transitions: Counter[tuple[str, str]] = Counter()
+    affected: dict[str, set[str]] = defaultdict(set)
+    stage_cases: dict[str, set[str]] = defaultdict(set)
+    stage_waits: dict[str, list[float]] = defaultdict(list)
+    completion_days: Counter[str] = Counter()
+    counts: Counter[str] = Counter()
+    finding_cases: dict[str, set[str]] = defaultdict(set)
     for analysis in analyses:
         variants[tuple(analysis.sequence)].append(analysis)
         if not any("Equivalent" in warning for warning in analysis.warnings):
             transitions.update(zip(analysis.sequence, analysis.sequence[1:], strict=False))
+        counts["with_data_warnings"] += bool(analysis.warnings)
+        counts[analysis.conformance] += 1
+        for finding in analysis.findings:
+            finding_cases[finding.kind].add(analysis.case_id)
+        if analysis.completed:
+            finish = max(i.complete for i in analysis.instances if i.complete is not None)
+            completion_days[finish.astimezone(UTC).date().isoformat()] += 1
+        if analysis.completed and not analysis.parallel:
+            paired = [i for i in analysis.instances if i.processing_minutes is not None]
+            for instance, gap in zip(paired, analysis.waiting_minutes, strict=True):
+                activity = instance.activity
+                stage_cases[activity].add(analysis.case_id)
+                stage_waits[activity].append(gap)
+                if gap > 0:
+                    affected[activity].add(analysis.case_id)
+    stage_rows: list[dict[str, JsonValue]] = [
+        {
+            "activity": activity,
+            "observations": len(gaps),
+            "eligible_cases": len(stage_cases[activity]),
+            "affected_cases": len(affected[activity]),
+            "affected_proportion": len(affected[activity]) / len(stage_cases[activity]),
+            "total_waiting_minutes": sum(gaps),
+            "median_waiting_minutes": median(gaps),
+            "p90_waiting_minutes": p90(gaps),
+        }
+        for activity, gaps in sorted(stage_waits.items(), key=lambda item: (-sum(item[1]), item[0]))
+    ]
     return {
         "case_count": len(analyses),
         "completed_cases": len(elapsed),
         "completion_rate": len(elapsed) / len(analyses) if analyses else None,
         "median_elapsed_minutes": median(elapsed) if elapsed else None,
-        "p90_elapsed_minutes": elapsed[min(len(elapsed) - 1, int(len(elapsed) * 0.9))]
-        if elapsed
-        else None,
+        "p90_elapsed_minutes": p90(elapsed),
+        "incomplete_cases": len(analyses) - len(elapsed),
+        "median_case_age_minutes": median(ages) if ages else None,
+        "p90_case_age_minutes": p90(ages),
+        "median_total_waiting_minutes": median(waiting) if waiting else None,
+        "p90_total_waiting_minutes": p90(waiting),
         "total_waiting_minutes": sum(a.total_waiting_minutes for a in analyses),
+        "throughput_by_utc_day": dict(completion_days),
+        "stage_waiting": list(stage_rows),
+        "data_quality": dict(counts),
+        "cases_by_finding_type": {kind: len(cases) for kind, cases in finding_cases.items()},
         "variants": [
             {
                 "sequence": list(route),
@@ -391,5 +513,6 @@ def aggregate(analyses: list[Analysis]) -> dict[str, JsonValue]:
             "Calendar elapsed time is not active labor.",
             "Observed transitions do not establish causality.",
             "Parallel critical-path attribution requires modeled dependencies.",
+            "Stage waiting uses complete sequential cases. More data is needed to assess capacity.",
         ],
     }

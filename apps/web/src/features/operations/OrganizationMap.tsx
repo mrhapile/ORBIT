@@ -33,9 +33,10 @@ export function OrganizationMap({
   );
   const edges: { from: string; to: string; label: string }[] = [];
   for (const person of people) {
-    if (Array.isArray(person.data.unit_ids))
-      for (const unit of person.data.unit_ids)
-        edges.push({ from: person.id, to: String(unit), label: "membership" });
+    const memberships = Array.isArray(person.data.unit_ids) ? person.data.unit_ids : [];
+    const roles = Array.isArray(person.data.role_ids) ? person.data.role_ids : [];
+    for (const unit of new Set([...memberships, ...roles]))
+      edges.push({ from: person.id, to: String(unit), label: "membership" });
   }
   for (const unit of units)
     if (unit.data.parent_id)

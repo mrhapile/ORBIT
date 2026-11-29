@@ -1,6 +1,6 @@
 """Validated, provider-independent operational contracts. No infrastructure dependencies."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Literal
 from uuid import uuid4
@@ -127,6 +127,7 @@ class Unit(Entity):
 class Assignment(Entity):
     person_id: str
     scope_id: str
+    activity_id: str | None = Field(default=None, min_length=1, max_length=100)
     relationship: Literal[
         "accountable",
         "process_owner",
@@ -148,6 +149,10 @@ class Assignment(Entity):
     status: Literal["proposed", "approved", "revoked"] = "approved"
     delegate_of: str | None = None
     approval_limit: float | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    grantor_person_id: str | None = None
+    accepted_at: datetime | None = None
+    revoked_at: datetime | None = None
 
     @model_validator(mode="after")
     def valid_period(self) -> "Assignment":
@@ -161,9 +166,20 @@ class Assignment(Entity):
 
     def effective(self, instant: datetime) -> bool:
         return (
-            self.status == "approved"
+            (
+                self.status == "approved"
+                or (
+                    self.status == "revoked"
+                    and self.revoked_at is not None
+                    and instant < self.revoked_at
+                )
+            )
             and self.valid_from <= instant
             and (self.valid_until is None or instant < self.valid_until)
+            and (
+                self.delegate_of is None
+                or (self.accepted_at is not None and self.accepted_at <= instant)
+            )
         )
 
 
@@ -313,6 +329,15 @@ class Finding(Entity):
     detector_version: str = "orbit-1"
     analysis_run_id: str = ""
     fingerprint: str = ""
+    lifecycle: Literal[
+        "active", "under_investigation", "resolved", "superseded", "dismissed", "reopened", "stale"
+    ] = "active"
+    assessed_at: datetime | None = None
+
+
+class OwnershipAssessment(Entity):
+    process_id: str
+    cutoff: datetime
 
 
 class Analysis(Entity):
@@ -359,12 +384,22 @@ class Investigation(Entity):
 class Target(Entity):
     process_id: str
     name: str = Field(min_length=1, max_length=150)
-    metric: Literal["completed_cases"] = "completed_cases"
+    metric: Literal[
+        "completed_cases",
+        "accepted_deliverables",
+        "sla_achievement",
+        "throughput",
+        "defect_free_completion",
+        "rework_rate",
+        "median_cycle_minutes",
+    ] = "completed_cases"
     value: float = Field(gt=0)
     period_start: datetime
     period_end: datetime
     owner_id: str | None = None
     assumptions: str = Field(default="", max_length=4000)
+    required_skill: str | None = Field(default=None, max_length=100)
+    effort_minutes_per_case: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def period(self) -> "Target":
@@ -372,6 +407,30 @@ class Target(Entity):
             raise ValueError("Target timestamps require timezone")
         if self.period_end <= self.period_start:
             raise ValueError("Target end must follow start")
+        if self.metric in {"sla_achievement", "rework_rate"} and self.value > 100:
+            raise ValueError("Rate targets are percentages between 0 and 100")
+        return self
+
+
+class CapacityAllocation(Entity):
+    process_id: str
+    person_id: str
+    valid_from: date
+    valid_until: date
+    working_weekdays: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4], max_length=7)
+    daily_minutes: int = Field(gt=0, le=1440)
+    occupied_minutes_per_day: int = Field(default=0, ge=0)
+    absences: list[date] = Field(default_factory=list, max_length=366)
+    skills: list[str] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def valid_availability(self) -> "CapacityAllocation":
+        if self.valid_until < self.valid_from:
+            raise ValueError("Availability end must follow its start")
+        if self.occupied_minutes_per_day > self.daily_minutes:
+            raise ValueError("Committed workload exceeds availability")
+        if not self.working_weekdays or set(self.working_weekdays) - set(range(7)):
+            raise ValueError("Choose working weekdays from Monday through Sunday")
         return self
 
 
@@ -382,6 +441,23 @@ class Scenario(Entity):
     reduction_fraction: float = Field(ge=0, le=1)
     assumptions: str = Field(min_length=1, max_length=4000)
     status: Literal["draft", "reviewed", "approved", "rejected"] = "draft"
+    resolution_owner_id: str | None = None
+    measure_from: datetime | None = None
+    measure_until: datetime | None = None
+
+    @model_validator(mode="after")
+    def measurement_period(self) -> "Scenario":
+        if self.measure_from is None and self.measure_until is None:
+            return self
+        if (
+            self.measure_from is None
+            or self.measure_until is None
+            or self.measure_from.tzinfo is None
+            or self.measure_until.tzinfo is None
+            or self.measure_until <= self.measure_from
+        ):
+            raise ValueError("Provide a bounded, timezone-aware measurement window")
+        return self
 
 
 class Dataset(Model):

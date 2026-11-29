@@ -12,6 +12,8 @@ from pydantic import JsonValue
 
 from continuum.domain.operations.models import Entity, Organization, Record, Role, identifier, now
 
+LEASE_SECONDS = 300
+
 
 class SQLiteOperationsRepository:
     def __init__(self, path: Path, migrations: Path | None = None):
@@ -58,8 +60,8 @@ class SQLiteOperationsRepository:
             if nested:
                 yield
                 return
-            self.depth.active = True
             self.db.execute("BEGIN IMMEDIATE")
+            self.depth.active = True
             try:
                 yield
                 self.db.execute("COMMIT")
@@ -72,6 +74,15 @@ class SQLiteOperationsRepository:
     def close(self) -> None:
         with self.lock:
             self.db.close()
+
+    def publication_revision(self, org: str) -> int:
+        with self.lock:
+            row = self.db.execute(
+                "SELECT publication_revision FROM organizations WHERE id=?", (org,)
+            ).fetchone()
+            if row is None:
+                raise LookupError("Organization unavailable")
+            return int(row[0])
 
     def put(
         self,
@@ -222,7 +233,7 @@ class SQLiteOperationsRepository:
     def create_organization(self, organization: Organization, user: str) -> None:
         with self.transaction():
             self.db.execute(
-                "INSERT INTO organizations VALUES (?,?,?)",
+                "INSERT INTO organizations(id,name,data) VALUES (?,?,?)",
                 (organization.id, organization.name, organization.model_dump_json()),
             )
             self.set_membership(organization.id, user, Role.OWNER, user)
@@ -317,12 +328,12 @@ class SQLiteOperationsRepository:
         with self.transaction():
             self.db.execute(
                 "UPDATE jobs SET status='failed',error='Retry limit exhausted',finished_at=? "
-                "WHERE status='running' AND lease_until<? AND attempts>=3",
+                "WHERE status='running' AND lease_until<=? AND attempts>=3",
                 (now().isoformat(), instant),
             )
             row = self.db.execute(
                 "SELECT organization_id,id FROM jobs WHERE ((status='queued' AND "
-                "retry_at<=?) OR (status='running' AND lease_until<?)) AND attempts<3 "
+                "retry_at<=?) OR (status='running' AND lease_until<=?)) AND attempts<3 "
                 "ORDER BY created_at LIMIT 1",
                 (instant, instant),
             ).fetchone()
@@ -330,11 +341,22 @@ class SQLiteOperationsRepository:
                 return None
             self.db.execute(
                 "UPDATE jobs SET "
-                "status='running',lease_owner=?,lease_until=?,attempts=attempts+1,started_at=? "
+                "status='running',lease_owner=?,lease_until=?,attempts=attempts+1,started_at=?, "
+                "progress=0,error=NULL "
                 "WHERE organization_id=? AND id=?",
-                (worker, instant + 300, now().isoformat(), row[0], row[1]),
+                (worker, instant + LEASE_SECONDS, now().isoformat(), row[0], row[1]),
             )
             return self.job(row[0], row[1])
+
+    def renew(self, org: str, identifier: str, worker: str, instant: int, progress: int) -> bool:
+        with self.lock:
+            result = self.db.execute(
+                "UPDATE jobs SET lease_until=?,progress=max(progress,?) "
+                "WHERE organization_id=? AND id=? AND status='running' AND lease_owner=? "
+                "AND lease_until>?",
+                (instant + LEASE_SECONDS, progress, org, identifier, worker, instant),
+            )
+            return result.rowcount == 1
 
     def finish(
         self,
@@ -378,20 +400,23 @@ class SQLiteOperationsRepository:
                 ),
             )
 
-    def cancel(self, org: str, identifier: str) -> None:
+    def cancel(self, org: str, identifier: str) -> bool:
         with self.lock:
-            self.db.execute(
-                "UPDATE jobs SET status='cancelled',lease_owner=NULL,lease_until=NULL "
+            result = self.db.execute(
+                "UPDATE jobs SET status='cancelled',lease_owner=NULL,lease_until=NULL,"
+                "finished_at=? "
                 "WHERE organization_id=? AND id=? AND status IN ('queued','running')",
-                (org, identifier),
+                (now().isoformat(), org, identifier),
             )
+            return result.rowcount == 1
 
     def cancel_pending(self, org: str) -> None:
         with self.lock:
             self.db.execute(
-                "UPDATE jobs SET status='cancelled',lease_owner=NULL,lease_until=NULL "
+                "UPDATE jobs SET status='cancelled',lease_owner=NULL,lease_until=NULL,"
+                "finished_at=? "
                 "WHERE organization_id=? AND status IN ('queued','running')",
-                (org,),
+                (now().isoformat(), org),
             )
 
     def audit_history(self, org: str, limit: int, offset: int) -> list[dict[str, JsonValue]]:

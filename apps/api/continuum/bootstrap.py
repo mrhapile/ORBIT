@@ -106,20 +106,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     providers: dict[str, LiveConnector] = {}
     readers: dict[str, RecordReader] = {}
     if settings.gmail is not None:
-        if settings.auth is None:
-            raise ValueError("Gmail requires authentication")
-        settings.gmail.validate(settings.auth.origins)
+        settings.gmail.validate(settings.connector_origins)
         providers["gmail"] = GmailConnector(settings.gmail)
         readers["gmail"] = GmailRecordReader()
     if settings.slack is not None:
-        if settings.auth is None:
-            raise ValueError("Slack requires authentication")
-        settings.slack.validate(settings.auth.origins)
+        settings.slack.validate(settings.connector_origins)
         providers["slack"] = SlackConnector(settings.slack)
     if settings.jira is not None:
-        if settings.auth is None:
-            raise ValueError("Jira requires authentication")
-        settings.jira.validate(settings.auth.origins)
+        settings.jira.validate(settings.connector_origins)
         providers["jira"] = JiraConnector(settings.jira)
     app.state.connectors = ConnectorService(providers, readers=readers)
     app.state.resolver = ContextResolver(SQLiteResolutionRepository(settings.snapshot))

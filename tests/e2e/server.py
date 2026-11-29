@@ -1,10 +1,12 @@
 """Serve the packaged application with a synthetic browser-test snapshot."""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import uvicorn
 from openpyxl import Workbook
+from tools.orbit_showcase import seed_showcase
 
 from continuum.adapters.connectors.registry import get_connector
 from continuum.adapters.persistence.snapshot import publish_snapshot
@@ -194,6 +196,9 @@ def main() -> None:
             )
         )
         app.state.operations.provision("owner", "fixture-password-123")
+        if os.environ.get("ORBIT_CAPTURE_MVP") == "1":
+            account = app.state.operations.provision("showcase", "fixture-password-123")
+            seed_showcase(app.state.operations, account, communications=True)
         # Browser tests share a loopback address and run several sign-in flows
         # in quick succession; production limits are verified by API tests.
         app.state.sessions.login_limiter.limit = 100

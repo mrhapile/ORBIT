@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from continuum.domain.operations.authority import effective_authority
 from continuum.domain.operations.models import Assignment, Process
 
 
@@ -34,7 +35,14 @@ DETECTORS = (
 def ownership_issues(
     process: Process, assignments: list[Assignment], instant: datetime
 ) -> list[str]:
-    active = [a for a in assignments if a.scope_id == process.id and a.effective(instant)]
+    registry = {assignment.id: assignment for assignment in assignments}
+    active = [
+        a
+        for a in assignments
+        if a.scope_id == process.id
+        and a.activity_id is None
+        and effective_authority(a, registry, instant)
+    ]
     issues = []
     if process.require_accountable:
         accountable = [a for a in active if a.relationship == "accountable"]
@@ -46,8 +54,19 @@ def ownership_issues(
         issues.append("Missing responsible executor")
     if not any(a.relationship == "resolution_owner" for a in active):
         issues.append("Resolution ownership is not defined")
+    activity_owners: dict[str, set[str]] = {}
     for assignment in assignments:
+        if (
+            assignment.scope_id == process.id
+            and assignment.activity_id
+            and assignment.relationship == "accountable"
+            and effective_authority(assignment, registry, instant)
+        ):
+            activity_owners.setdefault(assignment.activity_id, set()).add(assignment.person_id)
         if assignment.scope_id == process.id and assignment.delegate_of and assignment.valid_until:
             if assignment.valid_until <= instant and assignment.status != "revoked":
                 issues.append("Expired delegation requires coverage review")
+    for activity, owners in sorted(activity_owners.items()):
+        if len(owners) > 1:
+            issues.append(f"Conflicting accountable owners for activity {activity}")
     return issues

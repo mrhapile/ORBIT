@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from continuum.adapters.connectors.gmail import CALLBACK, GmailConnector, GmailSettings
 from continuum.adapters.connectors.gmail_sync import GmailRecordReader
@@ -17,11 +18,113 @@ from continuum.application.live_connectors import Grant
 from continuum.bootstrap import create_app
 from continuum.config import Settings
 from continuum.domain.identity import AuthSettings
-from continuum.http.connectors import TRANSACTION_COOKIE, transaction_cookie
+from continuum.http.connectors import TRANSACTION_COOKIE, Provider, transaction_cookie
 from continuum.http.dependencies import SESSION_COOKIE
 
 ORIGIN = "http://127.0.0.1:8000"
 ROOT = "/api/v1/connectors/gmail"
+
+
+@pytest.mark.parametrize(
+    ("provider", "adapter", "callback", "origin", "environment"),
+    [
+        (
+            "gmail",
+            GmailConnector,
+            CALLBACK,
+            ORIGIN,
+            {
+                "GOOGLE_CLIENT_ID": "fixture-client",
+                "GOOGLE_CLIENT_SECRET": "fixture-secret",
+            },
+        ),
+        (
+            "slack",
+            SlackConnector,
+            SLACK_CALLBACK,
+            "http://localhost:8000",
+            {
+                "SLACK_CLIENT_ID": "fixture-client",
+            },
+        ),
+        (
+            "jira",
+            JiraConnector,
+            JIRA_CALLBACK,
+            ORIGIN,
+            {
+                "JIRA_CLIENT_ID": "fixture-client",
+                "JIRA_CLIENT_SECRET": "fixture-secret",
+                "JIRA_SITE_URL": "https://fixture.atlassian.net",
+            },
+        ),
+    ],
+)
+def test_operational_only_oauth_callback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: Provider,
+    adapter: type[GmailConnector] | type[SlackConnector] | type[JiraConnector],
+    callback: str,
+    origin: str,
+    environment: dict[str, str],
+) -> None:
+    for key in ("SESSION_SECRET", "DEMO_ACCOUNTS", "ALLOWED_ORIGINS"):
+        monkeypatch.delenv(f"CONTINUUM_{key}", raising=False)
+    for key in ("GOOGLE", "SLACK", "JIRA"):
+        for field in ("CLIENT_ID", "CLIENT_SECRET", "REDIRECT_URI", "SITE_URL"):
+            monkeypatch.delenv(f"CONTINUUM_{key}_{field}", raising=False)
+    monkeypatch.setenv("CONTINUUM_REQUIRE_AUTH", "0")
+    monkeypatch.setenv("ORBIT_OPERATIONS_DB", str(tmp_path / "operations.sqlite"))
+    monkeypatch.setenv("ORBIT_SESSION_SECRET", "ab" * 32)
+    monkeypatch.setenv("ORBIT_ALLOWED_ORIGINS", origin)
+    monkeypatch.setenv("ORBIT_SECURE_COOKIE", "0")
+    for key, value in environment.items():
+        monkeypatch.setenv(f"CONTINUUM_{key}", value)
+    label = "GOOGLE" if provider == "gmail" else provider.upper()
+    monkeypatch.setenv(f"CONTINUUM_{label}_REDIRECT_URI", origin + callback)
+    settings = Settings.from_env()
+    assert settings.auth is None
+
+    def exchange(
+        _adapter: GmailConnector | SlackConnector | JiraConnector, code: str, verifier: str
+    ) -> Grant:
+        assert code == "fixture-code"
+        assert len(verifier) >= 43
+        return Grant("fixture-access-token", 3600, "fixture-account")
+
+    monkeypatch.setattr(adapter, "exchange", exchange)
+    app = create_app(settings)
+    app.state.operations.provision("owner", "fixture-password-123")
+    root = f"/api/v1/operations/connectors/{provider}"
+    with TestClient(app, base_url=origin, headers={"Origin": origin}) as client:
+        assert client.get(root).status_code == 401
+        assert (
+            client.post(
+                "/api/v1/operations/session",
+                json={
+                    "username": "owner",
+                    "password": "fixture-password-123",
+                },
+            ).status_code
+            == 200
+        )
+        start = client.post(root + "/start")
+        assert start.status_code == 200
+        assert transaction_cookie(provider, operational=True) in start.cookies
+        assert transaction_cookie(provider) not in start.cookies
+        state = parse_qs(urlsplit(start.json()["authorization_url"]).query)["state"][0]
+        response = client.get(
+            callback, params={"state": state, "code": "fixture-code"}, follow_redirects=False
+        )
+        assert response.status_code == 303
+        assert (
+            response.headers["location"] == f"/operations?connector=connected&provider={provider}"
+        )
+        assert client.get(root).json()["account"] == "fixture-account"
+        assert client.get(f"/api/v1/connectors/{provider}").status_code == 503
+        assert client.delete(root).status_code == 204
+        assert client.get(root).json()["account"] is None
 
 
 @pytest.fixture

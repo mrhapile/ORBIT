@@ -837,3 +837,107 @@
     overflow-wrap: anywhere;
   }
 }
+.orbit-workflow-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  padding-inline-start: 1.25rem;
+}
+
+.orbit-workflow-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-end: 1rem;
+}
+
+.orbit-workflow-checkbox input {
+  inline-size: auto;
+}
+
+.orbit-observed-routes {
+  padding: 0;
+  list-style: none;
+  margin: 12px 0;
+}
+.orbit-observed-routes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #edf0e9;
+  padding: 10px 0;
+}
+.orbit-observed-routes strong {
+  flex-shrink: 0;
+  color: #3a6047;
+}
+.orbit-bottleneck {
+  border-left: 3px solid #b48543;
+  background: #fbf5e8;
+  border-radius: 0 8px 8px 0;
+  padding: 12px 16px;
+  color: #513d26;
+}
+.orbit-record-fields {
+  font-size: 13px;
+}
+.orbit-record-fields dt {
+  color: #566653;
+  font-size: 11px;
+}
+.orbit-supporting-evidence {
+  margin: 16px 0;
+}
+.orbit-supporting-evidence details {
+  margin: 6px 0;
+  border: 1px solid #e1e9dd;
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.orbit-supporting-evidence summary,
+.orbit-technical summary {
+  cursor: pointer;
+}
+.orbit-supporting-evidence p {
+  margin-bottom: 2px;
+}
+.orbit-technical {
+  margin: 12px 0;
+  color: #53634c;
+  font-size: 12px;
+}
+
+.orbit-record-fields.orbit-assessment-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+.orbit-assessment-metrics > div {
+  background: #f4f7f1;
+  border: 1px solid #e4ebdf;
+  border-radius: 9px;
+  padding: 12px;
+}
+.orbit-assessment-metrics dd {
+  color: #284638;
+  font-size: 18px;
+  font-weight: 650;
+}
+.orbit-analyst-answer {
+  background: #f7f9f5;
+  border: 1px solid #e3ebe0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 12px 0;
+}
+.orbit-analyst-answer h3 {
+  margin-top: 0;
+}
+.orbit-analyst-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
