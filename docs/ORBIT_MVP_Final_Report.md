@@ -4,31 +4,30 @@ ORBIT is ready for a local hackathon demonstration with three isolated synthetic
 
 ## Start the local demo
 
-From the repository root, use Python 3.14.5 and Node 24.11.0. Run `make bootstrap` once if dependencies are missing. The account initializer prompts for a local password.
+From the repository root, use Python 3.14.5, Node 24.11.0, Make, and OpenSSL. Install the locked dependencies and build the frontend if needed. The account initializer prompts for a password.
 
 ```bash
-make build
-ORBIT_DEMO_DIR="$(mktemp -d /tmp/orbit-mvp.XXXXXX)"
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python -m pip install --no-deps --no-build-isolation -e .
+npx --yes --package=node@24.11.0 -c 'npm ci && make build'
+
+ORBIT_PORT="${ORBIT_PORT:-8000}"
+ORBIT_DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/orbit-mvp.XXXXXX")"
 export ORBIT_OPERATIONS_DB="$ORBIT_DEMO_DIR/orbit.sqlite"
 export ORBIT_SESSION_SECRET="$(openssl rand -hex 32)"
-export ORBIT_ALLOWED_ORIGINS="http://127.0.0.1:8000"
+export ORBIT_ALLOWED_ORIGINS="http://127.0.0.1:$ORBIT_PORT"
 export ORBIT_SECURE_COOKIE=0
 .venv/bin/python -m tools.orbit init --username demo
 .venv/bin/python -m tools.orbit seed --username demo --showcase --communications
-.venv/bin/uvicorn continuum.bootstrap:app --host 127.0.0.1 --port 8000 --no-access-log
+.venv/bin/uvicorn continuum.bootstrap:app --host 127.0.0.1 --port "$ORBIT_PORT" --workers 1 --no-access-log --log-config deploy/logging.json
 ```
 
-Open `http://127.0.0.1:8000/operations` and sign in as `demo` with the password you chose. Keep the same terminal environment to restart against the same database. The seed adds 24 cases per workspace across four weeks ending March 3, 2025 UTC. The optional Meridian communications are synthetic records with a human review candidate.
+Open `http://127.0.0.1:8000/operations` and sign in as `demo` with the password you chose. Substitute your configured port if needed. Keep the same terminal environment to restart against the same database. The seed adds 24 cases per workspace across four weeks ending March 3, 2025 UTC. The optional Meridian communications are synthetic records with a human review candidate.
 
-## Four-minute demo
+## Demo and architecture
 
-| Time | What to show |
-| --- | --- |
-| 0:00–0:40 | Select **Synthetic · Meridian Client Services Showcase** and the **Client delivery** process. The dashboard shows 24 observed cases and 23 completed. Open **Organization**, then **Ownership** to show the team and Avery Morgan’s configured approval authority. |
-| 0:40–1:20 | Open **SOP library → Client delivery operating procedure**. Show the standard workflow, quality review and the expedited route. In **Processes**, compare the most common observed route with the approved procedure. Client approval leads the waiting analysis with 435 accumulated minutes and an 80-minute 90th percentile. |
-| 1:20–2:10 | In **Case explorer**, open **DEL-101** for a delayed approval and **DEL-102** for an authorized alternative. In **Investigations**, open the existing quality-review investigation for **DEL-403**. Show its owner, hypothesis and a recorded source excerpt. **DEL-404** shows repeated execution and a rework finding. |
-| 2:10–2:55 | In **Targets**, inspect **Weekly completion target** and click **Evaluate against evidence**. The target is 8, the modeled achievable level is 6 under the stated assumptions, and the actual result is 5. In **Optimization**, evaluate **Reduce approval queue waiting**. The modeled 25% reduction is 108.75 eligible case-waiting minutes, with a potential control conflict flagged for review. |
-| 2:55–4:00 | Ask the **Operational analyst** “Which mandatory controls are missing?” and open a supporting event. If time allows, ask “Where are the biggest bottlenecks?” or switch to **Northstar Technology Operations** for the missing responsible executor. **Cedar Procurement** shows USD 5,000 approval limits and an over-limit case, **PO-405**. |
+The four-minute script starts in Meridian for client delivery, then shows where to find the incident response and procurement examples. [Demo script](ORBIT_MVP_Demo_Script.md) · [Architecture](ORBIT_Architecture.md)
 
 ## Critical fixes and verification
 
@@ -42,14 +41,12 @@ Open `http://127.0.0.1:8000/operations` and sign in as `demo` with the password 
 ## Verification commands
 
 ```bash
-make check check-contracts
+npx --yes --package=node@24.11.0 -c 'make check check-contracts'
 .venv/bin/python -m pytest -q
-make build
-npx playwright install chromium
-ORBIT_CAPTURE_MVP=1 make test-e2e
+npx --yes --package=node@24.11.0 -c 'node_modules/.bin/playwright install chromium && ORBIT_CAPTURE_MVP=1 make test-e2e'
 ```
 
-See the final execution results and Git status below. The browser capture command launches the built application in an isolated fixture environment and writes the 13 screenshots under `output/orbit-mvp/screenshots/`. Open `output/orbit-mvp/index.html` for the gallery.
+The capture command runs the built application against isolated test fixtures and writes 13 synthetic screenshots under `output/orbit-mvp/screenshots/`. Open `index.html` in the extracted bundle to browse the images locally.
 
 ## Known limitations
 
@@ -58,7 +55,7 @@ See the final execution results and Git status below. The browser capture comman
 - Analyst intent matching supports a bounded set of operational questions. Waiting-time savings are hypothetical changes in case elapsed time. Capacity uses explicit assumptions, and scenario estimates require review before applying an operational change.
 - The readiness assessment covers a locally hosted MVP. Enterprise deployment, scale and security certification were outside the hackathon acceptance scope.
 
-## Final results and Git status
+## Submission verification
 
 | Check | Result |
 | --- | --- |
@@ -67,6 +64,6 @@ See the final execution results and Git status below. The browser capture comman
 | Production frontend build | Passed in the Playwright web-server startup. Vite reported dependency-level Lucide module-directive warnings. |
 | Ruff, mypy, TypeScript, Prettier and OpenAPI contract | Passed. |
 | Standalone launch | Loaded the packaged UI, signed in, seeded twice and verified 23 completed cases per workspace in an isolated temporary database. |
-| Screenshot and mobile verification | 13 runtime captures inspected. The mobile dashboard fit a 390-pixel viewport. |
+| Screenshot and mobile verification | 13 runtime captures generated. The mobile dashboard fit a 390-pixel viewport. |
 
-The MVP was verified on `feat/orbit-operational-intelligence`, based on `0ce65d9`. The demo archive is `output/orbit-mvp/ORBIT_MVP_Demo_Bundle.zip`.
+The checks were rerun in a clean checkout of the feature branch at `a1a57b0` before this documentation update. The demo archive is `output/orbit-mvp/ORBIT_MVP_Demo_Bundle.zip`.

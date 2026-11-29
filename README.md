@@ -1,215 +1,103 @@
 # ORBIT
 
-Organizational observability and operational intelligence, with the original Continuum Decision Intelligence workspace preserved.
+ORBIT is a hackathon MVP for organizational observability and operational intelligence. It lets teams compare an approved procedure with recorded work, investigate discrepancies using source evidence, and evaluate conditional improvements. The synthetic showcase runs locally without a participant workbook, provider credentials, or an external language model.
 
-## Organizational workspace
+![ORBIT executive dashboard with a synthetic client-delivery dataset](output/orbit-mvp/screenshots/01-executive-dashboard.png)
 
-ORBIT runs independently of the legacy participant workbook and without an external LLM. Create a local owner and optional synthetic demonstration organizations:
+## What it does
 
-```sh
-# After installing the pinned dependencies described below:
-.venv/bin/python -m tools.orbit init --write-local-config
-.venv/bin/python -m tools.orbit seed
-make build
-make api
-```
+- Creates organization workspaces with people, units, process ownership, approval authority, and scoped access.
+- Reviews and versions SOPs, including mandatory controls and approved alternative routes.
+- Previews and imports supported CSV, XLSX, and JSON lifecycle data. Reconstructs case timelines and calculates stage waiting and process variants.
+- Links deviations, rework, and missing-control findings to evidence and investigations. Preserves finding history after reassessment.
+- Compares targets with actual results and modeled capacity. Evaluates conditional waiting-time scenarios and flags potential control conflicts.
+- Answers supported natural-language questions through deterministic intent matching and authorized operational evidence.
 
-Open [ORBIT](http://127.0.0.1:8000/operations). The provisioning command prompts for a password and appends operational configuration to the ignored local environment file. It never overwrites existing operational configuration. Seeding is explicit and creates only labeled synthetic organizations. See the [demo and run guide](docs/ORBIT_Demo_Guide.md), [architecture](docs/ORBIT_Architecture.md), [readiness matrix](docs/ORBIT_Implementation_Status.md), and [security limitations](docs/ORBIT_Security_Model.md).
+## Architecture
 
-The original Decision Intelligence application remains at `/app` with its own demo authentication and immutable snapshot; organizational accounts do not grant access.
+React, TypeScript, and Vite provide the browser workspace. FastAPI serves the built frontend and the operational API. Python domain services calculate conformance and metrics. A separate SQLite database stores organization data, evidence, and durable import and analysis jobs. The API starts one embedded worker. Continuum Decision Intelligence uses its own authentication and read-only snapshot.
 
-## Getting started
+See the [architecture and runtime boundaries](docs/ORBIT_Architecture.md), [data model](docs/ORBIT_Data_Model.md), and [operational contracts](docs/ORBIT_Operational_Contracts.md).
 
-Use Python 3.14.5, Node.js 24.11.0, npm and Make.
+## Run the showcase
 
-The API declares compatibility with Python >=3.12,<3.16. CI tests Python
-3.14.5 and 3.15.2; other versions within the declared range are not currently
-tested in CI.
+Install Git, Python **3.14.5** (`python3.14`), Node.js **24.11.0** with npm and npx, Make, and OpenSSL. The pinned npx wrapper also works when a different Node version is on your path. Installing dependencies and Chromium requires network access. The seeded demo runs without external services after setup.
 
-```sh
-make bootstrap
-make check
-make test
-make build
-make provision-demo
-```
-
-Run `make api` and `make web` in separate terminals, then open
-http://127.0.0.1:5173. The development frontend proxies API requests to port
-8000. After `make build`, the API also serves the packaged frontend at
-http://127.0.0.1:8000.
-
-The public landing page (`/`) includes interactive fictional examples, with no
-workspace API requests. Open `/login` to sign in or `/app` to enter the workspace;
-unauthenticated visitors are directed to sign-in.
-
-The workspace includes optional session-scoped Gmail, Slack and Jira OAuth connection
-pilots. See [connector setup and G10 Gmail evidence search](docs/runbooks/connectors.md).
-The Gmail pilot can search a selected test label through a fresh transient index;
-live messages are not added to approved decisions or sent to a model.
-
-The foundation provides `/api/v1/live` and `/api/v1/ready`. Readiness returns
-503 when the local snapshot is missing, corrupt or incompatible. The local
-offline archive is verified; Docker execution and hosted deployment remain
-unverified as of the latest repository update.
-
-## Offline release (G7)
-
-Build a portable archive on the target OS/architecture with Python 3.14.5:
+Run from the repository root.
 
 ```sh
-make release WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python -m pip install --no-deps --no-build-isolation -e .
+npx --yes --package=node@24.11.0 -c 'npm ci && make build'
 ```
 
-The ignored `release/` archive includes the compiled frontend, pinned runtime
-wheels, application wheel and validated SQLite snapshot. It excludes raw
-workbooks, local credentials, tests and evaluation oracles. Extract into a
-private directory and use the bundled `launch.py`; installation requires no
-network, Node, repository checkout or Docker. See the
-[release runbook](docs/runbooks/release.md) for setup, account provisioning,
-verification and the container gate.
-
-## Run with Docker
-
-Build the image from the repository root:
+Create an isolated database and choose a demo password when prompted. Set `ORBIT_PORT` before running this block if port 8000 is in use.
 
 ```sh
-make prepare-release-snapshot WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-docker build --target local-release -t continuum .
+ORBIT_PORT="${ORBIT_PORT:-8000}"
+ORBIT_DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/orbit-mvp.XXXXXX")"
+export ORBIT_OPERATIONS_DB="$ORBIT_DEMO_DIR/orbit.sqlite"
+export ORBIT_SESSION_SECRET="$(openssl rand -hex 32)"
+export ORBIT_ALLOWED_ORIGINS="http://127.0.0.1:$ORBIT_PORT"
+export ORBIT_SECURE_COOKIE=0
+.venv/bin/python -m tools.orbit init --username demo
+.venv/bin/python -m tools.orbit seed --username demo --showcase --communications
+.venv/bin/uvicorn continuum.bootstrap:app --host 127.0.0.1 --port "$ORBIT_PORT" --workers 1 --no-access-log --log-config deploy/logging.json
 ```
 
-The recipe includes the API, compiled frontend and validated read-only SQLite
-snapshot, but not local credentials. After provisioning local demo accounts,
-run the image with a loopback-only published port and a read-only filesystem:
+Open [ORBIT at http://127.0.0.1:8000/operations](http://127.0.0.1:8000/operations), or substitute the port you set. Sign in as `demo` with the password you chose. To restart against the same database, rerun the Uvicorn command in the configured shell or restore those environment values from private storage.
+
+| Synthetic workspace | Process | What to show |
+| --- | --- | --- |
+| Meridian Client Services Showcase | Client delivery | Delayed approval, an approved expedited route, and a missing quality control |
+| Northstar Technology Operations Showcase | Incident response | A missing responsible executor |
+| Cedar Procurement Showcase | Procure to pay | Dated approval authority, USD 5,000 limits, and an over-limit case |
+
+Each workspace contains 24 cases across four historical weeks. The showcase seed can be run again in the same database without duplicating its workspaces. Omit `--communications` to skip the optional Meridian evidence and review fixture. To start with an empty workspace, provision the account and skip the seed command. Follow the [four-minute demo script](docs/ORBIT_MVP_Demo_Script.md).
+
+## Environment configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `ORBIT_OPERATIONS_DB` | SQLite database path. The API needs a writable parent directory for SQLite sidecar files. Provisioning applies the operational migrations. |
+| `ORBIT_SESSION_SECRET` | Hex-encoded signing secret of at least 32 bytes. Generate it locally and keep it in protected configuration. |
+| `ORBIT_ALLOWED_ORIGINS` | Comma-separated browser origins with scheme and port, without a path. |
+| `ORBIT_SECURE_COOKIE` | Defaults to `1` for HTTPS. Use `0` only for the loopback HTTP demo. |
+| `ORBIT_INITIAL_PASSWORD` | Optional protected input to the provisioning command for noninteractive use. Interactive setup prompts for a password. |
+
+## Verification
+
+Run the browser suite in a disposable checkout if you want to keep the checked-in screenshots unchanged. The capture flag runs the showcase test and regenerates its 13 images. The Playwright fixture server uses loopback port 8765 and isolated synthetic databases.
 
 ```sh
-set -a
-. ./.env.local
-set +a
-
-docker run --rm --name continuum \
-  --read-only --tmpfs /tmp \
-  -p 127.0.0.1:8000:8000 \
-  -e PORT=8000 -e CONTINUUM_LOCAL_CONTAINER=1 \
-  -e CONTINUUM_REQUIRE_AUTH \
-  -e CONTINUUM_SESSION_SECRET \
-  -e CONTINUUM_DEMO_ACCOUNTS \
-  -e CONTINUUM_ALLOWED_ORIGINS \
-  -e CONTINUUM_SECURE_COOKIE \
-  -e CONTINUUM_SESSION_TTL \
-  continuum
+npx --yes --package=node@24.11.0 -c 'make check check-contracts'
+.venv/bin/python -m pytest -q
+npx --yes --package=node@24.11.0 -c 'node_modules/.bin/playwright install chromium && ORBIT_CAPTURE_MVP=1 make test-e2e'
 ```
 
-Open http://127.0.0.1:8000. For hosted use, provide the authentication
-environment variables described in the
-[authentication runbook](docs/runbooks/authentication.md) through your
-deployment platform; do not use the local demo credentials.
-Do not enable `CONTINUUM_LOCAL_CONTAINER` on a hosted deployment. The image
-uses the configured `PORT` and a readiness health check. Docker execution
-has not yet been verified on a Docker-capable machine; the portable release
-has been tested.
+The submission verification passed **257 Python tests** and **23 Playwright tests**, including the showcase capture test and Continuum regression flows. The production frontend build, lint, type checks, and OpenAPI contract check also passed. See the [final MVP report](docs/ORBIT_MVP_Final_Report.md) for scope and findings.
 
-## Hosted prototype (G8)
+## Screenshots and submission materials
 
-The default Docker target (`hosted`) is configured for one Render Free web
-service using `render.yaml`. Unlike the local target, it does not require the
-snapshot in Git or in the image. A protected runtime secret file restores the
-read-only snapshot after every startup, with both file and workbook hashes
-verified. See the [hosting runbook](docs/runbooks/hosting.md) before uploading
-any data or creating a service. No Render service has been created, and the
-live deployment is not yet verified. See the hosting runbook for prerequisites
-and remaining verification steps.
+All 13 screenshots were captured from the running application using explicitly synthetic data. Download the [sanitized demo bundle](output/orbit-mvp/ORBIT_MVP_Demo_Bundle.zip), extract it, and open `index.html` locally to view the gallery.
 
-Local demo passwords are generated once into the ignored
-`data/raw/demo-credentials.json` file. `make api` starts the authenticated API
-using the ignored `.env.local` configuration. Open the app and sign in with
-one of the local demo accounts to use the Ask Continuum workspace.
+| Workflow | Runtime screenshots |
+| --- | --- |
+| Organization | [Dashboard](output/orbit-mvp/screenshots/01-executive-dashboard.png) · [Organization explorer](output/orbit-mvp/screenshots/02-organization-explorer.png) · [Ownership](output/orbit-mvp/screenshots/03-ownership-and-authority.png) |
+| Process analysis | [SOP workflow](output/orbit-mvp/screenshots/04-sop-workflow.png) · [Intended and actual](output/orbit-mvp/screenshots/05-intended-versus-actual.png) · [Bottlenecks](output/orbit-mvp/screenshots/06-bottleneck-analysis.png) · [Case timeline](output/orbit-mvp/screenshots/07-case-timeline.png) |
+| Decisions | [Investigation](output/orbit-mvp/screenshots/08-investigation-and-evidence.png) · [Targets](output/orbit-mvp/screenshots/09-target-intelligence.png) · [Optimization](output/orbit-mvp/screenshots/10-optimization-scenario.png) · [Operational Analyst](output/orbit-mvp/screenshots/11-operational-analyst.png) |
+| Other views | [Integrations](output/orbit-mvp/screenshots/12-integrations.png) · [Mobile dashboard](output/orbit-mvp/screenshots/13-mobile-dashboard.png) |
 
-## Import the participant workbook (G1)
+## Deployment
 
-The workbook is intentionally excluded from version control. Supply its path:
+The verified submission path is the single-instance packaged server above. For a hosted evaluation, provision the account on persistent writable storage, run one Uvicorn worker, and put it behind an HTTPS reverse proxy. Set the explicit public origin and `ORBIT_SECURE_COOKIE=1` through protected configuration. Use `/api/v1/operations/ready` for the operational readiness probe. See the [operations runbook](docs/ORBIT_Demo_Guide.md) for the optional Docker target, volume setup, and backup and restore commands.
 
-```sh
-make ingest WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-```
+## Limitations
 
-The offline importer validates the workbook, builds an immutable SQLite snapshot
-at `data/snapshots/continuum.sqlite`, and prints its SHA-256, source counts,
-decision version count and relationship count. Failed imports retain the last
-valid snapshot. See [ingestion runbook](docs/runbooks/ingestion.md).
+- The evidence and arithmetic checks used synthetic fixtures. An authorized PS-03 participant workbook was unavailable.
+- Gmail, Slack, and Jira authorization was exercised with fixture responses. Live provider retrieval remains unverified.
+- Analyst questions use supported intents. Capacity and optimization outputs depend on explicit assumptions, selected cases, available data, and control review.
+- The submission verifies a local MVP. ORBIT-specific container execution, hosted operation, multi-instance scaling, and production readiness remain unverified.
 
-## Resolve decisions locally (G2)
-
-```sh
-.venv/bin/python tools/resolve/main.py 'Why did the release window change?' \
-  --project P001 --viewer-role Staff --as-of '2026-08-12 09:00:00'
-make verify-practice WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-```
-
-The local harness uses the same trusted resolver as the authenticated API.
-See the [resolution runbook](docs/runbooks/resolution.md).
-
-## Authenticated API (G3)
-
-The server owns all identity and role assignment. Query, project, history,
-source and graph routes require an authenticated session. The API enforces
-workbook visibility and the requested historical cutoff.
-
-```sh
-make verify-api WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-```
-
-See the [authentication and API runbook](docs/runbooks/authentication.md) for
-endpoint contracts, local credentials and hosted configuration.
-
-## Employee workspace (G4)
-
-The frontend supports sign-in, authorized project selection, as-of questions,
-decision rationale, previous values and source previews. It uses generated
-OpenAPI types and self-hosted fonts.
-
-```sh
-make check-contracts
-npx playwright install chromium
-make test-e2e
-```
-
-See the [frontend runbook](docs/runbooks/frontend.md) for browser testing
-against synthetic fixtures and the real participant workbook.
-
-## Integrated benchmark (G6)
-
-```sh
-make benchmark WORKBOOK="../INNOVEDAM_2026_Participant_Pack/PS01_Missing_Context.xlsx"
-```
-
-The runner checks the released practice set, all projects and roles, independent
-question variants and historical explorer boundaries. It writes timestamped JSON
-and Markdown reports under ignored `eval/results/` and exits nonzero on failure
-or incomplete coverage. For setup, full regression commands and latency scope,
-see the [evaluation runbook](docs/runbooks/evaluation.md) and
-[G6 evaluation report](docs/Continuum_G6_Evaluation_Report.md).
-
-## Conversational workspace (expansion phase)
-
-Open **Conversation** in the workspace, choose a project and as-of time,
-ask a decision question, then ask a follow-up such as "What was the original
-plan?" or "Why did it change?". Responses and citations come from the
-permission-aware deterministic resolver. Gemini can classify unfamiliar
-phrasing when a server-side key is configured and the user explicitly opts
-in for that question. Local Ollama remains optional; no model is necessary
-for offline mode.
-See the [conversation runbook](docs/runbooks/conversation.md) for the
-configuration, constraints and next connector/retrieval milestones.
-
-## Repository
-
-- `apps/api`: FastAPI, application services, domain and adapters.
-- `apps/web`: React, TypeScript and shared design system.
-- `tools/ingest` and `db/migrations`: workbook ingestion and SQLite schema.
-- `tests` and `eval`: verification and benchmark evaluation.
-- `deploy`: deployment definitions.
-- `docs`: architecture, research and development roadmap.
-- `data/raw` and `data/snapshots`: local-only data and generated snapshots.
-
-See [architecture](docs/architecture.md), the [interface design system](docs/ui-design.md) and the [development roadmap](docs/Continuum_Development_Roadmap.pdf).
+Continuum remains available at `/login` and `/app` when separately configured. Its workbook import, accounts, and release process are documented in the [ingestion](docs/runbooks/ingestion.md), [authentication](docs/runbooks/authentication.md), [offline release](docs/runbooks/release.md), and [hosting](docs/runbooks/hosting.md) runbooks. ORBIT accounts are scoped to the operational workspace.
