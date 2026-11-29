@@ -309,7 +309,9 @@ export function OperationsApp() {
     return (
       <main className="orbit-auth">
         <div className="orbit-auth-copy">
-          <span className="orbit-wordmark">◉ ORBIT</span>
+          <div className="orbit-auth-brand">
+            <img src="/orbit-logo.png" alt="ORBIT" className="orbit-auth-logo" />
+          </div>
           <p className="orbit-eyebrow">ORGANIZATIONAL INTELLIGENCE</p>
           <h1>
             Understand the work.
@@ -619,7 +621,8 @@ function OperationalWorkspace({
     <div className="orbit-app">
       <aside className="orbit-sidebar">
         <a className="orbit-wordmark" href="/operations">
-          ◉ ORBIT<span>Organizational intelligence</span>
+          <img src="/orbit-logo-light.png" alt="ORBIT" className="orbit-sidebar-logo" />
+          <span>Organizational intelligence</span>
         </a>
         <label className="orbit-workspace-label">
           WORKSPACE

@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Clock3, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Clock3, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { errorMessage, isUnauthorized } from "../../api/client";
 import { Brand } from "../../ui/Brand";
@@ -76,14 +76,22 @@ export function LoginForm({ onSignIn, notice }: Props) {
         </div>
         <div className="login-card">
           <a className="login-back" href="/">
-            Back to overview
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Back to overview</span>
           </a>
           <div className="login-eyebrow">EMPLOYEE WORKSPACE</div>
           <h1 id="sign-in-title">Sign in</h1>
-          <p className="muted">
-            Legacy Decision Intelligence demo access.{" "}
-            <a href="/operations">Sign in to ORBIT organizational workspace</a>
-          </p>
+          <aside className="orbit-login-banner">
+            <div className="orbit-login-banner-content">
+              <span className="orbit-login-banner-tag">Legacy Decision Intelligence</span>
+              <span className="orbit-login-banner-title">ORBIT Organizational Workspace</span>
+            </div>
+            <a className="orbit-login-btn" href="/operations">
+              <img src="/orbit-mark-light.png" alt="" width="16" height="13" />
+              <span>Sign in</span>
+              <ArrowRight size={13} />
+            </a>
+          </aside>
           {notice && (
             <p className="info-notice" role="status">
               {notice}

@@ -12,6 +12,8 @@ import {
   ListChecks,
   Menu,
   X,
+  Sparkles,
+  ArrowRight,
 } from "lucide-react";
 import { Brand } from "../../ui/Brand";
 
@@ -331,7 +333,6 @@ export function Landing() {
         <div className="landing-container landing-header-inner">
           <a className="brand-home" href="/" aria-label="Continuum home">
             <Brand />
-            <a href="/operations">ORBIT organizational workspace</a>
           </a>
           <nav
             className={`landing-nav${menuOpen ? " landing-nav-open" : ""}`}
@@ -354,8 +355,18 @@ export function Landing() {
             <a className="landing-text-link" href="/login">
               Sign in
             </a>
-            <a className="landing-cta landing-cta-small" href="/app">
-              Launch workspace
+            <a className="landing-cta landing-cta-small orbit-glow-btn" href="/operations">
+              <span className="orbit-badge-icon">
+                <img
+                  src="/orbit-mark-light.png"
+                  alt=""
+                  className="orbit-button-mark"
+                  width="22"
+                  height="18"
+                />
+              </span>
+              <span>ORBIT Workspace</span>
+              <ArrowRight size={14} className="orbit-arrow-icon" />
             </a>
             <button
               className="landing-menu"
@@ -386,10 +397,12 @@ export function Landing() {
             </p>
             <div className="landing-hero-actions">
               <a className="landing-cta" href="/app">
-                Explore Continuum
+                Launch Continuum Workspace
               </a>
-              <a className="landing-secondary" href="#platform">
-                See it in action
+              <a className="landing-secondary orbit-hero-link" href="/operations">
+                <img src="/orbit-mark.png" alt="" width="20" height="16" />
+                <span>Open ORBIT Operations</span>
+                <ArrowRight size={15} />
               </a>
             </div>
             <p className="landing-hero-note">

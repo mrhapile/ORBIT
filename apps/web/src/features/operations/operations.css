@@ -74,6 +74,20 @@
   text-decoration: none;
   display: block;
 }
+.orbit-sidebar-logo {
+  max-width: 130px;
+  height: auto;
+  display: block;
+  margin-bottom: 2px;
+}
+.orbit-auth-brand {
+  margin-bottom: 24px;
+}
+.orbit-auth-logo {
+  max-width: 220px;
+  height: auto;
+  display: block;
+}
 .orbit-wordmark span {
   display: block;
   font-size: 10px;

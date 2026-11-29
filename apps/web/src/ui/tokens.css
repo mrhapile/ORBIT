@@ -159,9 +159,11 @@ svg {
   place-items: center;
   color: var(--primary);
 }
-.brand-mark svg {
-  width: 36px;
-  height: 36px;
+.brand-mark svg,
+.brand-mark img {
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
 }
 .brand-period {
   color: var(--primary);
