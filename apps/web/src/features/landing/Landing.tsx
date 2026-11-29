@@ -331,6 +331,7 @@ export function Landing() {
         <div className="landing-container landing-header-inner">
           <a className="brand-home" href="/" aria-label="Continuum home">
             <Brand />
+            <a href="/operations">ORBIT organizational workspace</a>
           </a>
           <nav
             className={`landing-nav${menuOpen ? " landing-nav-open" : ""}`}

@@ -80,7 +80,10 @@ export function LoginForm({ onSignIn, notice }: Props) {
           </a>
           <div className="login-eyebrow">EMPLOYEE WORKSPACE</div>
           <h1 id="sign-in-title">Sign in</h1>
-          <p className="muted">Use your organizational account to access your workspace.</p>
+          <p className="muted">
+            Legacy Decision Intelligence demo access.{" "}
+            <a href="/operations">Sign in to ORBIT organizational workspace</a>
+          </p>
           {notice && (
             <p className="info-notice" role="status">
               {notice}

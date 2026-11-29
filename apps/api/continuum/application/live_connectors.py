@@ -8,7 +8,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from continuum.application.operations.connector_ports import OperationalBatch, OperationalReader
 
 from continuum.application.connected_evidence import ConnectedBatch, ConnectedSearch, search_batch
 from continuum.application.sessions import RateLimited, SlidingLimiter
@@ -203,6 +206,48 @@ class ConnectorService:
                 with self.lock:
                     if self.connections.get(key) is connection:
                         self.connections.pop(key)
+            raise
+        finally:
+            with self.lock:
+                self.reading.discard(key)
+            self.read_slots.release()
+
+    def read_operational(
+        self,
+        session: str,
+        provider: str,
+        selection: str,
+        reader: "OperationalReader",
+        active: Callable[[str], bool],
+    ) -> "OperationalBatch":
+        key = (session, provider)
+        with self.lock:
+            self._prune()
+            connection = self.connections.get(key)
+            if connection is None or not active(session):
+                raise ConnectorError("connection_required")
+            try:
+                self.read_limit.check(session)
+            except RateLimited:
+                raise ConnectorError("sync_busy") from None
+            if key in self.reading or not self.read_slots.acquire(blocking=False):
+                raise ConnectorError("sync_busy")
+            self.reading.add(key)
+
+        def check_active() -> None:
+            with self.lock:
+                self._prune()
+                if self.connections.get(key) is not connection or not active(session):
+                    raise ConnectorError("connection_changed")
+
+        try:
+            result = reader.read(connection.grant, selection, check_active)
+            check_active()
+            return result
+        except ConnectorError as exc:
+            if exc.reason == "provider_authorization_expired":
+                with self.lock:
+                    self.connections.pop(key, None)
             raise
         finally:
             with self.lock:

@@ -30,3 +30,9 @@ release-input/
 deploy-private/
 continuum-snapshot.b64
 .DS_Store
+# ORBIT operational databases, local credentials and backups
+data/operations/*
+!data/operations/.gitkeep
+output/playwright/
+# Python wheel build artifacts
+/build/

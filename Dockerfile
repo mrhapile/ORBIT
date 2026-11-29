@@ -41,6 +41,16 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 
 CMD ["python", "-m", "continuum.serve"]
 
+# Explicit operational-only target: requires a writable persistent volume and ORBIT secrets.
+FROM runtime AS operations
+ENV CONTINUUM_REQUIRE_AUTH=0
+USER root
+RUN mkdir -p /app/data/operations && chown appuser:appuser /app/data/operations
+USER appuser
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/operations/ready', timeout=2).close()"
+CMD ["uvicorn", "continuum.bootstrap:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--log-config", "/app/deploy/logging.json"]
+
 # Local Docker builds explicitly select the baked snapshot target.
 FROM runtime AS local-release
 USER root

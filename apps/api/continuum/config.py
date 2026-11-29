@@ -19,6 +19,10 @@ class Settings:
     gmail: GmailSettings | None = None
     slack: SlackSettings | None = None
     jira: JiraSettings | None = None
+    operations_db: Path | None = None
+    operations_secret: bytes = b""
+    operations_origins: frozenset[str] = frozenset()
+    operations_secure_cookie: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -65,6 +69,7 @@ class Settings:
                 raise ValueError("Incomplete Jira OAuth configuration")
             jira_config = JiraSettings(*jira)
             jira_config.validate(auth.origins)
+        operations = _operations_from_env(auth)
         return cls(
             snapshot=Path(os.environ.get("CONTINUUM_SNAPSHOT", "data/snapshots/continuum.sqlite")),
             web_dist=Path(os.environ.get("CONTINUUM_WEB_DIST", "apps/web/dist")),
@@ -72,6 +77,10 @@ class Settings:
             gmail=config,
             slack=slack_config,
             jira=jira_config,
+            operations_db=operations[0],
+            operations_secret=operations[1],
+            operations_origins=operations[2],
+            operations_secure_cookie=operations[3],
         )
 
 
@@ -118,3 +127,50 @@ def _auth_from_env() -> AuthSettings | None:
     except (ValueError, TypeError, KeyError):
         # Configuration errors must never echo secrets or account hashes.
         raise ValueError("Invalid or incomplete authentication configuration") from None
+
+
+def _operations_from_env(
+    auth: AuthSettings | None,
+) -> tuple[Path | None, bytes, frozenset[str], bool]:
+    from urllib.parse import urlsplit
+
+    path = os.environ.get("ORBIT_OPERATIONS_DB")
+    if not path:
+        return None, b"", frozenset(), True
+    try:
+        secret = bytes.fromhex(os.environ.get("ORBIT_SESSION_SECRET", ""))
+        secure_value = os.environ.get("ORBIT_SECURE_COOKIE", "1")
+        if len(secret) < 32 or secure_value not in {"0", "1"}:
+            raise ValueError()
+        secure = secure_value == "1"
+        origins = frozenset(
+            filter(
+                None,
+                (
+                    v.strip()
+                    for v in os.environ.get(
+                        "ORBIT_ALLOWED_ORIGINS", ",".join(sorted(auth.origins)) if auth else ""
+                    ).split(",")
+                ),
+            )
+        )
+        if not origins:
+            raise ValueError()
+        for origin in origins:
+            parsed = urlsplit(origin)
+            _ = parsed.port
+            if (
+                not parsed.hostname
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+                or parsed.password
+                or parsed.scheme not in {"http", "https"}
+                or (secure and parsed.scheme != "https")
+                or (not secure and parsed.hostname not in {"localhost", "127.0.0.1", "::1"})
+            ):
+                raise ValueError()
+        return Path(path), secret, origins, secure
+    except ValueError:
+        raise ValueError("Invalid operational authentication configuration") from None

@@ -84,7 +84,19 @@ class ApiBoundaryMiddleware:
                     if message["type"] == "http.disconnect":
                         return
                     body.extend(message.get("body", b""))
-                    if len(body) > MAX_BODY_BYTES:
+                    limit = (
+                        6 * 1024 * 1024
+                        if scope["path"].startswith("/api/v1/operations/organizations/")
+                        and scope["path"].endswith(
+                            ("/imports/file", "/imports/preview", "/structure/import")
+                        )
+                        else (
+                            64 * 1024
+                            if scope["path"].startswith("/api/v1/operations/")
+                            else MAX_BODY_BYTES
+                        )
+                    )
+                    if len(body) > limit:
                         await JSONResponse(
                             {"detail": "Request body is too large."}, status_code=413
                         )(scope, receive, safe_send)

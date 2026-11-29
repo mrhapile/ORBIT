@@ -182,7 +182,18 @@ def main() -> None:
             origins=frozenset({ORIGIN}),
             secure_cookie=False,
         )
-        app = create_app(Settings(snapshot, ROOT / "apps/web/dist", auth))
+        app = create_app(
+            Settings(
+                snapshot,
+                ROOT / "apps/web/dist",
+                auth,
+                operations_db=temporary / "operations.sqlite",
+                operations_secret=b"browser-operational-test-secret-32",
+                operations_origins=frozenset({ORIGIN}),
+                operations_secure_cookie=False,
+            )
+        )
+        app.state.operations.provision("owner", "fixture-password-123")
         # Browser tests share a loopback address and run several sign-in flows
         # in quick succession; production limits are verified by API tests.
         app.state.sessions.login_limiter.limit = 100

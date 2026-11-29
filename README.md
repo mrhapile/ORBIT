@@ -1,6 +1,22 @@
-# Continuum
+# ORBIT
 
-Organizational memory and decision intelligence for INNOVEDAM PS-01.
+Organizational observability and operational intelligence, with the original Continuum Decision Intelligence workspace preserved.
+
+## Organizational workspace
+
+ORBIT runs independently of the legacy participant workbook and without an external LLM. Create a local owner and optional synthetic demonstration organizations:
+
+```sh
+# After installing the pinned dependencies described below:
+.venv/bin/python -m tools.orbit init --write-local-config
+.venv/bin/python -m tools.orbit seed
+make build
+make api
+```
+
+Open [ORBIT](http://127.0.0.1:8000/operations). The provisioning command prompts for a password and appends operational configuration to the ignored local environment file. It never overwrites existing operational configuration. Seeding is explicit and creates only labeled synthetic organizations. See the [demo and run guide](docs/ORBIT_Demo_Guide.md), [architecture](docs/ORBIT_Architecture.md), [readiness matrix](docs/ORBIT_Implementation_Status.md), and [security limitations](docs/ORBIT_Security_Model.md).
+
+The original Decision Intelligence application remains at `/app` with its own demo authentication and immutable snapshot; organizational accounts do not grant access.
 
 ## Getting started
 

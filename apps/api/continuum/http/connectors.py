@@ -172,6 +172,22 @@ def callback(provider: Provider, request: Request) -> Response:
     browser = request.cookies.get(transaction_cookie(provider), "")
     state = request.query_params.get("state", "")
     code = request.query_params.get("code", "")
+    operational = False
+
+    def active(token: str) -> bool:
+        nonlocal operational
+        if token.startswith("orbit:"):
+            operational = True
+            operations = getattr(request.app.state, "operations", None)
+            if operations is None:
+                return False
+            try:
+                operations.authenticate(token[6:])
+                return True
+            except Exception:
+                return False
+        return sessions.authenticate(token) is not None
+
     result = "failed"
     reason = "invalid_callback_parameters"
     if (
@@ -190,7 +206,7 @@ def callback(provider: Provider, request: Request) -> Response:
                 browser,
                 state,
                 code if "error" not in request.query_params else "",
-                lambda token: sessions.authenticate(token) is not None,
+                active,
             )
             result = "connected"
         except ConnectorError as exc:
@@ -198,7 +214,12 @@ def callback(provider: Provider, request: Request) -> Response:
     if result == "failed":
         LOGGER.warning("provider=%s authorization_failed reason=%s", provider, reason)
     suffix = "" if provider == "gmail" else f"&provider={provider}"
-    response = RedirectResponse(f"/app?connector={result}{suffix}#connectors", status_code=303)
+    target = (
+        f"/operations?connector={result}"
+        if operational
+        else f"/app?connector={result}{suffix}#connectors"
+    )
+    response = RedirectResponse(target, status_code=303)
     response.delete_cookie(
         transaction_cookie(provider),
         path=callback_path(provider),

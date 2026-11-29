@@ -1,3 +1,4 @@
+import { OperationsApp } from "../features/operations/OperationsApp";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   errorMessage,
@@ -22,6 +23,7 @@ type AuthState =
   | { kind: "sign-out-error"; message: string };
 
 export function App() {
+  if (window.location.pathname === "/operations") return <OperationsApp />;
   return window.location.pathname === "/" ? <Landing /> : <WorkspaceApp />;
 }
 

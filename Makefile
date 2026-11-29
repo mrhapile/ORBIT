@@ -58,3 +58,16 @@ check-contracts:
 
 test-e2e:
 	node_modules/.bin/playwright test
+
+.PHONY: orbit-init orbit-seed orbit-worker orbit-backup
+orbit-init:
+	.venv/bin/python -m tools.orbit init --write-local-config
+
+orbit-seed:
+	.venv/bin/python -m tools.orbit seed
+
+orbit-worker:
+	.venv/bin/python -m tools.orbit worker-once
+
+orbit-backup:
+	.venv/bin/python -m tools.orbit backup --backup "$(BACKUP)"

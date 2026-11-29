@@ -36,3 +36,6 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.12"
 strict = true
 files = ["apps/api/continuum", "tests", "tools", "eval"]
+
+[tool.setuptools.package-data]
+"continuum.adapters.persistence.operations" = ["migrations/*.sql"]
