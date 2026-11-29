@@ -5,7 +5,7 @@ services:
     runtime: docker
     plan: starter
     region: singapore
-    branch: feat/orbit-operational-intelligence
+    branch: main
     dockerfilePath: ./Dockerfile
     dockerContext: .
     autoDeployTrigger: "off"
