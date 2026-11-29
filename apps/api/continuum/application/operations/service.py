@@ -104,6 +104,27 @@ def noop(_progress: int) -> None:
     """Synchronous CLI work needs no job heartbeat."""
 
 
+def select_applicable_sop(
+    sops: list[SOP], process_id: str, opened_at: datetime
+) -> SOP | None:
+    """Select the latest effective approved SOP covering case opening."""
+    applicable = [
+        s
+        for s in sops
+        if s.process_id == process_id
+        and s.status in {"approved", "active", "superseded"}
+        and s.effective_from is not None
+        and s.effective_from <= opened_at
+        and (s.effective_until is None or opened_at < s.effective_until)
+        and s.approved_at is not None
+    ]
+    return max(
+        applicable,
+        key=lambda s: (cast(datetime, s.effective_from), s.version),
+        default=None,
+    )
+
+
 @dataclass
 class Publication:
     records: list[tuple[str, Entity, list[tuple[str, str]] | None]] = field(default_factory=list)
@@ -667,8 +688,33 @@ class OperationsService:
             else:
                 raise ValueError("Invalid SOP lifecycle transition")
             self.repo.put(org, "sops", sop, user, [(sop.process_id, "process")])
+            if action in {"approve", "activate"}:
+                self._bind_unlinked_cases(org, user, sop.process_id)
             self.repo.audit(org, user, f"sop.{action}", sop.id, {"rationale": rationale})
             return sop
+
+    def _bind_unlinked_cases(self, org: str, user: str, process_id: str) -> None:
+        """Bind previously unlinked cases when a newly governed SOP covers their opening time."""
+        sops = [
+            SOP.model_validate(record.data)
+            for record in self.repo.list_records(org, "sops")
+            if record.data.get("process_id") == process_id
+        ]
+        for record in self.repo.list_records(org, "cases"):
+            if record.data.get("process_id") != process_id or record.data.get("sop_id") is not None:
+                continue
+            case = Case.model_validate(record.data)
+            selected = select_applicable_sop(sops, process_id, case.opened_at)
+            if selected is None:
+                continue
+            case.sop_id = selected.id
+            self.repo.put(
+                org,
+                "cases",
+                case,
+                user,
+                [(case.source_id, "source"), (case.process_id, "process"), (selected.id, "sop")],
+            )
 
     def preview_import(self, org: str, user: str, dataset: Dataset) -> Record:
         self.authorize(org, user, "import")
@@ -836,22 +882,7 @@ class OperationsService:
                     raise ValueError("Conflicting duplicate case ID")
                 case_map[case.external_id] = prior[0]
                 continue
-            applicable = [
-                s
-                for s in sops
-                if s.process_id == case.process_id
-                and s.status in {"approved", "active", "superseded"}
-                and s.effective_from is not None
-                and s.effective_from <= case.opened_at
-                and (s.effective_until is None or case.opened_at < s.effective_until)
-                and s.approved_at is not None
-                and s.approved_at <= case.opened_at
-            ]
-            selected = max(
-                applicable,
-                key=lambda s: (cast(datetime, s.effective_from), s.version),
-                default=None,
-            )
+            selected = select_applicable_sop(sops, case.process_id, case.opened_at)
             case.sop_id = selected.id if selected else None
             case.id, case.created_at = identifier(), now()
             links = [(source.id, "source"), (case.process_id, "process")]
@@ -993,6 +1024,12 @@ class OperationsService:
                 prior_cutoff = datetime.fromisoformat(str(record.data["cutoff"]))
                 if case_id not in latest_cutoff or prior_cutoff > latest_cutoff[case_id]:
                     latest_cutoff[case_id] = prior_cutoff
+        process_sops = [
+            SOP.model_validate(r.data)
+            for r in self.repo.list_records(org, "sops")
+            if r.data.get("process_id") == process_id
+        ]
+        sops_by_id = {sop.id: sop for sop in process_sops}
         outputs: list[Analysis] = []
         for index, case in enumerate(cases):
             checkpoint(15 + index * 75 // len(cases))
@@ -1001,7 +1038,11 @@ class OperationsService:
             if not source_ids.issubset(sources):
                 continue
             plan.sources.update(source_ids)
-            sop = self.load(org, user, "sops", case.sop_id, SOP) if case.sop_id else None
+            sop: SOP | None
+            if case.sop_id:
+                sop = sops_by_id.get(case.sop_id) or self.load(org, user, "sops", case.sop_id, SOP)
+            else:
+                sop = select_applicable_sop(process_sops, process_id, case.opened_at)
             source = sources[case.source_id]
             result = reconstruct(
                 case,

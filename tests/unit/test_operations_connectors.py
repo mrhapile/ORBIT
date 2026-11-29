@@ -1,12 +1,15 @@
 """Selected-resource adapter fixtures; no live provider accuracy claims."""
 
 import base64
+import io
 
 import pytest
+from openpyxl import Workbook
 
 from continuum.adapters.connectors.operations.readers import SelectedSourceReader
 from continuum.application.live_connectors import ConnectorError, Grant
 from continuum.application.operations.importing import FileImport, decode_file
+from continuum.domain.operations.engine import validate_sop
 
 
 class FixtureReader(SelectedSourceReader):
@@ -168,3 +171,93 @@ def test_invalid_base64_fails_safely() -> None:
         decode_file(
             FileImport(format="csv", content_base64="!!!", source_id="source", process_id="process")
         )
+
+
+def test_xlsx_sop_combines_standard_and_approved_alternative_with_required_and_mandatory() -> None:
+    workbook = Workbook()
+    cases_ws = workbook.active
+    assert cases_ws is not None
+    cases_ws.title = "Cases"
+    cases_ws.append(
+        [
+            "case_id",
+            "priority",
+            "complexity",
+            "opened_at",
+            "status",
+            "route_authorization",
+            "channel",
+            "site",
+        ]
+    )
+    cases_ws.append(
+        ["C001", "High", "Standard", "2026-08-19 16:21:00", "Completed", "Approved", "Portal", "NY"]
+    )
+    cases_ws.append(
+        ["C002", "Medium", "Low", "2026-08-20 09:00:00", "In progress", "Standard", "Email", "LA"]
+    )
+
+    events_ws = workbook.create_sheet("Event_Log")
+    events_ws.append(
+        [
+            "event_id",
+            "case_id",
+            "activity",
+            "lifecycle",
+            "timestamp",
+            "actor_id",
+            "department",
+            "system",
+            "step_instance",
+        ]
+    )
+    events_ws.append(
+        ["E1", "C001", "Intake", "Start", "2026-08-19 16:30:00", "A001", "Delivery", "CRM", "S1"]
+    )
+    events_ws.append(
+        ["E2", "C001", "Intake", "Complete", "2026-08-19 16:45:00", "A001", "Delivery", "CRM", "S1"]
+    )
+
+    employees_ws = workbook.create_sheet("Employees")
+    employees_ws.append(["actor_id", "department", "role", "site"])
+    employees_ws.append(["A001", "Delivery", "Lead", "NY"])
+
+    sop_ws = workbook.create_sheet("SOP")
+    sop_ws.append(["route", "sequence", "activity", "control"])
+    for seq, (activity, control) in enumerate(
+        [("Intake", "Required"), ("Design", "Required"), ("QA", "Mandatory")], start=1
+    ):
+        sop_ws.append(["Standard", seq, activity, control])
+    for seq, (activity, control) in enumerate(
+        [("Intake", "Required"), ("Expedited design", "Required"), ("QA", "Mandatory")], start=1
+    ):
+        sop_ws.append(["Approved alternative", seq, activity, control])
+
+    buf = io.BytesIO()
+    workbook.save(buf)
+    dataset = decode_file(
+        FileImport(
+            format="xlsx",
+            content_base64=base64.b64encode(buf.getvalue()).decode(),
+            source_id="src",
+            process_id="proc",
+            timezone="UTC",
+        )
+    )
+    assert len(dataset.sops) == 1
+    sop = dataset.sops[0]
+    assert sop.route == ["Intake", "Design", "QA"]
+    assert len(sop.alternatives) == 1
+    assert sop.alternatives[0].name == "Approved alternative"
+    assert sop.alternatives[0].authorization == "Approved"
+    assert sop.alternatives[0].route == ["Intake", "Expedited design", "QA"]
+    by_id = {act.id: act for act in sop.activities}
+    assert by_id["Intake"].required and not by_id["Intake"].control
+    assert by_id["Design"].required and not by_id["Design"].control
+    assert by_id["Expedited design"].required and not by_id["Expedited design"].control
+    assert by_id["QA"].required and by_id["QA"].control
+    assert validate_sop(sop) == []
+    assert dataset.cases[0].status == "complete"
+    assert dataset.cases[0].authorization == "Approved"
+    assert dataset.cases[0].attributes["priority"] == "High"
+    assert dataset.cases[1].status == "open"

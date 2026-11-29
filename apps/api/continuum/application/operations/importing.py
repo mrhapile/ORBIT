@@ -6,17 +6,138 @@ import csv
 import io
 import json
 import zipfile
+from collections.abc import Callable
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from openpyxl import load_workbook
 from pydantic import JsonValue
 
-from continuum.domain.operations.models import SOP, Activity, Case, Dataset, Event, Model, Person
+from continuum.domain.operations.models import (
+    SOP,
+    Activity,
+    Alternative,
+    Case,
+    Dataset,
+    Event,
+    Model,
+    Person,
+)
 
 MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_EXPANDED_BYTES = 32 * 1024 * 1024
 MAX_ROWS = 50000
+
+
+def _field_reader(
+    mapping: dict[str, str],
+) -> Callable[[dict[str, object], str, object], object]:
+    def field(row: dict[str, object], name: str, default: object = None) -> object:
+        return row.get(mapping.get(name, name), default)
+
+    return field
+
+
+def _row_attributes(
+    row: dict[str, object],
+    field: Callable[[dict[str, object], str, object], object],
+    keys: tuple[str, ...],
+) -> dict[str, JsonValue]:
+    attrs: dict[str, JsonValue] = {}
+    for key in keys:
+        value = field(row, key, None)
+        if value not in (None, ""):
+            attrs[key] = str(value)
+    return attrs
+
+
+def _decode_sop_rows(
+    sop_rows: list[dict[str, object]],
+    process_id: str,
+    mapping: dict[str, str],
+) -> list[SOP]:
+    if not sop_rows:
+        return []
+    field = _field_reader(mapping)
+    routes: dict[str, list[dict[str, object]]] = {}
+    for row in sop_rows:
+        route_label = str(field(row, "route", "Standard") or "Standard")
+        routes.setdefault(route_label, []).append(row)
+    primary_name = next(
+        (name for name in routes if name.strip().lower() == "standard"),
+        next(iter(routes)),
+    )
+    ordered_route_names = [primary_name, *(name for name in routes if name != primary_name)]
+    activities: dict[str, Activity] = {}
+    route_paths: dict[str, list[str]] = {}
+    route_authorizations: dict[str, str] = {}
+    for route_name in ordered_route_names:
+        ordered = sorted(
+            routes[route_name],
+            key=lambda row: float(str(field(row, "sequence", "0"))),
+        )
+        route_ids: list[str] = []
+        explicit_auth: str | None = None
+        for row in ordered:
+            activity_id = str(field(row, "activity", ""))
+            raw_control = field(row, "control", None)
+            control = "false" if raw_control is None else str(raw_control).strip().lower()
+            if control not in {
+                "true",
+                "false",
+                "yes",
+                "no",
+                "1",
+                "0",
+                "mandatory",
+                "required",
+                "optional",
+                "none",
+                "",
+            }:
+                raise ValueError("Unrecognized control flag; provide an explicit mapping")
+            is_control = control in {"true", "yes", "1", "mandatory"}
+            is_required = is_control or raw_control is None or control not in {"optional", "none"}
+            existing = activities.get(activity_id)
+            if existing is None:
+                activities[activity_id] = Activity(
+                    id=activity_id,
+                    name=activity_id,
+                    required=is_required,
+                    control=is_control,
+                )
+            else:
+                existing.control = existing.control or is_control
+                existing.required = existing.required or is_required
+            route_ids.append(activity_id)
+            auth_val = field(row, "authorization", None)
+            if auth_val not in (None, "") and explicit_auth is None:
+                explicit_auth = str(auth_val)
+        route_paths[route_name] = route_ids
+        if explicit_auth is not None:
+            route_authorizations[route_name] = explicit_auth
+        elif route_name.strip().lower() in {"approved alternative", "approved"}:
+            route_authorizations[route_name] = "Approved"
+        else:
+            route_authorizations[route_name] = route_name
+    alternatives = [
+        Alternative(
+            name=route_name,
+            route=route_paths[route_name],
+            authorization=route_authorizations[route_name],
+        )
+        for route_name in ordered_route_names
+        if route_name != primary_name and route_paths[route_name]
+    ]
+    return [
+        SOP(
+            process_id=process_id,
+            name=f"Imported {primary_name}",
+            activities=list(activities.values()),
+            route=route_paths[primary_name],
+            alternatives=alternatives,
+        )
+    ]
 
 
 class FileImport(Model):
@@ -102,13 +223,12 @@ def decode_file(payload: FileImport) -> Dataset:
     else:
         raise ValueError("Supported formats: json, csv, xlsx")
 
-    def field(row: dict[str, object], name: str, default: object = None) -> object:
-        return row.get(payload.mapping.get(name, name), default)
+    field = _field_reader(payload.mapping)
 
     cases: dict[str, Case] = {}
     for row in case_rows:
         key = str(field(row, "case_id", ""))
-        opened = timestamp(field(row, "opened_at"), payload.timezone)
+        opened = timestamp(field(row, "opened_at", None), payload.timezone)
         if not key or opened is None:
             raise ValueError("Cases require case_id and opened_at")
         cases[key] = Case(
@@ -119,15 +239,18 @@ def decode_file(payload: FileImport) -> Dataset:
             status="complete"
             if str(field(row, "status", "open")).lower() in {"complete", "completed", "closed"}
             else "open",
-            authorization=str(field(row, "route_authorization"))
-            if field(row, "route_authorization")
+            authorization=str(field(row, "route_authorization", None))
+            if field(row, "route_authorization", None)
             else None,
+            attributes=_row_attributes(
+                row, field, ("priority", "complexity", "channel", "site")
+            ),
         )
     events: list[Event] = []
     for index, row in enumerate(rows):
         key = str(field(row, "case_id", ""))
         if key not in cases:
-            opened = timestamp(field(row, "opened_at"), payload.timezone)
+            opened = timestamp(field(row, "opened_at", None), payload.timezone)
             if not key or opened is None:
                 raise ValueError("CSV rows require case_id and explicit opened_at for each case")
             cases[key] = Case(
@@ -139,13 +262,15 @@ def decode_file(payload: FileImport) -> Dataset:
                 if str(field(row, "case_status", "open")).lower()
                 in {"complete", "completed", "closed"}
                 else "open",
-                authorization=str(field(row, "route_authorization"))
-                if field(row, "route_authorization")
+                authorization=str(field(row, "route_authorization", None))
+                if field(row, "route_authorization", None)
                 else None,
             )
         lifecycle = str(field(row, "lifecycle", "")).lower()
         if lifecycle not in {"start", "complete"}:
             raise ValueError("Lifecycle must be Start or Complete")
+        attrs = _row_attributes(row, field, ("department", "system"))
+        attrs["import_row"] = index + 2
         events.append(
             Event(
                 source_id=payload.source_id,
@@ -155,12 +280,14 @@ def decode_file(payload: FileImport) -> Dataset:
                 step_instance=str(field(row, "step_instance", "")),
                 lifecycle=lifecycle,  # type: ignore[arg-type]
                 occurred_at=timestamp(
-                    field(row, "timestamp", field(row, "occurred_at")), payload.timezone
+                    field(row, "timestamp", field(row, "occurred_at", None)), payload.timezone
                 ),
-                actor_id=str(field(row, "actor_id")) if field(row, "actor_id") else None,
+                actor_id=(
+                    str(field(row, "actor_id", None)) if field(row, "actor_id", None) else None
+                ),
                 original_timezone=payload.timezone,
                 source_record=json.dumps({"row": index + 2, "fields": row}, default=str),
-                attributes={"import_row": index + 2},
+                attributes=attrs,
             )
         )
     people = [
@@ -171,44 +298,7 @@ def decode_file(payload: FileImport) -> Dataset:
         )
         for row in employee_rows
     ]
-    routes: dict[str, list[dict[str, object]]] = {}
-    for row in sop_rows:
-        routes.setdefault(str(field(row, "route", "standard")), []).append(row)
-    imported_sops = []
-    for route_name, route_rows in routes.items():
-        ordered = sorted(route_rows, key=lambda row: float(str(field(row, "sequence", "0"))))
-        activities: dict[str, Activity] = {}
-        route_ids = []
-        for row in ordered:
-            activity_id = str(field(row, "activity", ""))
-            control = str(field(row, "control", "false")).lower()
-            if control not in {
-                "true",
-                "false",
-                "yes",
-                "no",
-                "1",
-                "0",
-                "mandatory",
-                "optional",
-                "none",
-                "",
-            }:
-                raise ValueError("Unrecognized control flag; provide an explicit mapping")
-            activities[activity_id] = Activity(
-                id=activity_id,
-                name=activity_id,
-                control=control in {"true", "yes", "1", "mandatory"},
-            )
-            route_ids.append(activity_id)
-        imported_sops.append(
-            SOP(
-                process_id=payload.process_id,
-                name=f"Imported {route_name}",
-                activities=list(activities.values()),
-                route=route_ids,
-            )
-        )
+    imported_sops = _decode_sop_rows(sop_rows, payload.process_id, payload.mapping)
     return Dataset(
         people=people,
         sops=imported_sops,

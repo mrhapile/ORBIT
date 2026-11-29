@@ -63,8 +63,11 @@ def validate_sop(sop: SOP) -> list[str]:
                 issues.append(f"Unconfigured repetition in alternative: {activity.id}")
     if referenced - known:
         issues.append("Invalid activity reference")
+    alternative_steps = {step for alt in sop.alternatives for step in alt.route}
     if sop.route and any(
-        (a.required or a.control) and a.id not in sop.route for a in sop.activities
+        (a.control and a.id not in sop.route)
+        or (a.required and a.id not in sop.route and a.id not in alternative_steps)
+        for a in sop.activities
     ):
         issues.append("Required activity unreachable from standard route")
     counts = Counter(sop.route)
@@ -97,6 +100,27 @@ def matches_route(sequence: list[str], route: list[str], sop: SOP) -> bool:
             return False
         reachable = following
     return len(sequence) in reachable
+
+
+def _expected_route(sop: SOP, case: Case, sequence: list[str]) -> list[str]:
+    """Select the standard or authorized alternative route expected for a case."""
+    if not sop.alternatives or not sop.route:
+        return sop.route
+    standard_set = set(sop.route)
+    seq_set = set(sequence)
+    authorized_alts = [alt for alt in sop.alternatives if case.authorization == alt.authorization]
+    for alt in authorized_alts:
+        if matches_route(sequence, alt.route, sop):
+            return alt.route
+    for alt in authorized_alts:
+        alt_set = set(alt.route)
+        if seq_set & (alt_set - standard_set):
+            return alt.route
+        if case.status == "open" and seq_set and seq_set.issubset(alt_set) and not (
+            seq_set & (standard_set - alt_set)
+        ):
+            return alt.route
+    return sop.route
 
 
 def minutes(start: datetime, end: datetime) -> float:
@@ -257,8 +281,14 @@ def reconstruct(
         present = {i.activity for i in valid}
         authority_registry = {assignment.id: assignment for assignment in assignments}
         confident_absence = completed and complete_logging and not uncertain
+        expected_route = _expected_route(sop, case, sequence)
+        required_on_route = (
+            set(expected_route) if expected_route else {a.id for a in sop.activities}
+        )
         for activity in sop.activities:
-            if (activity.required or activity.control) and activity.id not in present:
+            if (
+                activity.control or (activity.required and activity.id in required_on_route)
+            ) and activity.id not in present:
                 emit(
                     "missing_control" if activity.control else "missing_activity",
                     "confirmed_violation" if confident_absence else "evidence_gap",

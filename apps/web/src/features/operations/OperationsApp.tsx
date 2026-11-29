@@ -2031,7 +2031,16 @@ function OperationalWorkspace({
                     {
                       name: "effective_from",
                       label: "Effective from (required for approval, with offset)",
-                      initial: new Date().toISOString(),
+                      initial: (() => {
+                        const opened = data.cases
+                          .filter((c) => c.data.process_id === detail.data.process_id)
+                          .map((c) => text(c.data.opened_at))
+                          .filter(Boolean)
+                          .sort()[0];
+                        return opened && Date.parse(opened) < Date.now()
+                          ? opened
+                          : new Date().toISOString();
+                      })(),
                       required: false,
                     },
                     {

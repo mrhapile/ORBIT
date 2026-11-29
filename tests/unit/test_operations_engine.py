@@ -434,3 +434,112 @@ def test_conflicting_event_id_is_quarantined_in_pure_engine() -> None:
     result = run(events + [conflict])
     assert any("Conflicting duplicate" in warning for warning in result.warnings)
     assert result.elapsed_minutes is None
+
+
+@pytest.mark.parametrize("authorized", [True, False])
+def test_substituted_alternative_route_respects_authorization(authorized: bool) -> None:
+    sop = SOP(
+        id="sop-sub",
+        process_id="process",
+        name="Delivery",
+        activities=[
+            Activity(id="Intake", name="Intake", required=True),
+            Activity(id="Design", name="Design", required=True),
+            Activity(id="Build", name="Build", required=True),
+            Activity(id="Expedited", name="Expedited", required=True),
+            Activity(id="QA", name="QA", required=True, control=True),
+        ],
+        route=["Intake", "Design", "Build", "QA"],
+        alternatives=[
+            Alternative(
+                name="Approved alternative",
+                route=["Intake", "Expedited", "QA"],
+                authorization="Approved",
+            )
+        ],
+    )
+    assert validate_sop(sop) == []
+    case = Case(
+        source_id="source",
+        external_id="C-ALT",
+        process_id="process",
+        opened_at=BASE,
+        status="complete",
+        authorization="Approved" if authorized else "Standard",
+    )
+    events = []
+    for index, act in enumerate(["Intake", "Expedited", "QA"]):
+        for lifecycle, offset in [("start", 10 + index * 30), ("complete", 25 + index * 30)]:
+            events.append(
+                Event(
+                    source_id="source",
+                    external_id=f"{act}-{lifecycle}",
+                    case_ids=[case.id],
+                    activity=act,
+                    step_instance=f"S-{index}",
+                    lifecycle=cast(Literal["start", "complete"], lifecycle),
+                    occurred_at=BASE + timedelta(minutes=offset),
+                )
+            )
+    result = reconstruct(
+        case, events, sop, [], cutoff=BASE + timedelta(hours=4), complete_logging=True
+    )
+    if authorized:
+        assert result.conformance == "satisfied"
+        assert [f.kind for f in result.findings] == ["route"]
+        assert result.findings[0].classification == "authorized_deviation"
+    else:
+        assert result.conformance == "violated"
+        assert any(
+            f.kind == "route" and f.classification == "confirmed_violation" for f in result.findings
+        )
+        assert any(f.kind == "missing_activity" for f in result.findings)
+
+
+def test_standard_route_does_not_flag_alternative_only_activity_missing() -> None:
+    sop = SOP(
+        id="sop-sub",
+        process_id="process",
+        name="Delivery",
+        activities=[
+            Activity(id="Intake", name="Intake", required=True),
+            Activity(id="Design", name="Design", required=True),
+            Activity(id="Expedited", name="Expedited", required=True),
+            Activity(id="QA", name="QA", required=True, control=True),
+        ],
+        route=["Intake", "Design", "QA"],
+        alternatives=[
+            Alternative(
+                name="Approved alternative",
+                route=["Intake", "Expedited", "QA"],
+                authorization="Approved",
+            )
+        ],
+    )
+    case = Case(
+        source_id="source",
+        external_id="C-STD",
+        process_id="process",
+        opened_at=BASE,
+        status="complete",
+        authorization="Standard",
+    )
+    events = []
+    for index, act in enumerate(["Intake", "Design", "QA"]):
+        for lifecycle, offset in [("start", 10 + index * 30), ("complete", 25 + index * 30)]:
+            events.append(
+                Event(
+                    source_id="source",
+                    external_id=f"{act}-{lifecycle}",
+                    case_ids=[case.id],
+                    activity=act,
+                    step_instance=f"S-{index}",
+                    lifecycle=cast(Literal["start", "complete"], lifecycle),
+                    occurred_at=BASE + timedelta(minutes=offset),
+                )
+            )
+    result = reconstruct(
+        case, events, sop, [], cutoff=BASE + timedelta(hours=4), complete_logging=True
+    )
+    assert result.conformance == "satisfied"
+    assert result.findings == []
