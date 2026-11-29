@@ -9,7 +9,8 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.14.5", "3.15.2"]
-    runs-on: ubuntu-latest
+    # The pinned Python 3.14.5 build is available on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +28,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: make test-e2e
   container-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
